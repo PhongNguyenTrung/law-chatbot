@@ -1,10 +1,80 @@
-\section{Khám phá và hiểu dữ liệu}
+\section{Khám phá và hiểu dữ liệu (Exploratory Data Analysis)}
 \label{sec:data}
-\subsection{Kho văn bản pháp luật}
-% Số file, phân bố độ dài, loại văn bản, cơ quan ban hành, năm, cấu trúc Điều/Khoản.
-\subsection{Tập RES (câu hỏi -- câu trả lời)}
-% Độ dài Q/A, chủ đề, văn bản được trích dẫn, loại câu hỏi.
-\subsection{Độ phủ của kho văn bản}
-% Tỉ lệ văn bản được RES trích dẫn có trong kho -> giới hạn trên của retrieval.
-\subsection{Tập đánh giá}
-% dev = 100, test = 200 (seed 42), tách rời.
+
+Mục này trình bày kết quả phân tích định lượng trên toàn bộ kho văn bản pháp luật (\texttt{Dataset.zip}) và bộ câu hỏi -- câu trả lời (\texttt{RES.xlsx}) được cung cấp. Toàn bộ số liệu và biểu đồ dưới đây được sinh tự động bởi script \texttt{scripts/eda.py} (lưu tại \texttt{data/processed/eda\_summary.json}).
+
+\subsection{Đặc trưng kho văn bản pháp luật (\texttt{export\_1})}
+
+Kho dữ liệu giải nén gồm \textbf{16.439 tệp văn bản} (\texttt{.txt}), tổng dung lượng 537\,MB. Phân tích nội dung và cấu trúc của 16.439 tệp cho thấy các đặc điểm quan trọng đối với thiết kế hệ thống RAG:
+
+\begin{enumerate}
+    \item \textbf{Quy ước đặt tên tệp và lỗi chuẩn hoá Unicode (NFD vs.\ NFC):} Tên tệp trong \texttt{export\_1} chính là số hiệu văn bản pháp luật với dấu gạch chéo (\texttt{/}) được thay bằng dấu gạch dưới (\texttt{\_}), kèm hậu tố \texttt{\_1}, \texttt{\_2} cho các văn bản trùng số hiệu (ví dụ: \texttt{14\_2022\_TT-NHNN.txt} tương ứng với Thông tư \texttt{14/2022/TT-NHNN}). Trên hệ thống tệp macOS (APFS), các ký tự tiếng Việt trong tên tệp bị lưu ở dạng tổ hợp Unicode NFD (ví dụ chữ \texttt{Đ} bị tách thành \texttt{D} + dấu gạch ngang kết hợp), trong khi nội dung câu hỏi và file Excel dùng chuẩn dựng sẵn NFC. Nếu không chuẩn hoá cả tên tệp lẫn truy vấn về NFC, phép khớp số hiệu văn bản sẽ thất bại.
+    \item \textbf{Phân bố độ dài văn bản có đuôi rất dài (heavy-tailed):} Như minh hoạ ở Hình~\ref{fig:eda_lengths}a, một văn bản có độ dài trung bình \textbf{4.188 từ} (20.008 ký tự), trung vị \textbf{2.578 từ} (12.262 ký tự), phân vị thứ 90 là 8.140 từ và văn bản dài nhất lên tới \textbf{174.697 từ} (798.241 ký tự). Cách chia đoạn cố định 2.000 ký tự của Baseline (\(\approx 400\)--\(450\) từ) cắt ngang các văn bản dài mà không giữ được ngữ cảnh tiêu đề hay số hiệu của văn bản gốc, đồng thời vượt quá chiều dài ngữ cảnh tối đa (256 wordpieces) của mô hình \texttt{keepitreal/vietnamese-sbert}.
+    \item \textbf{Cấu trúc phân cấp Điều -- Khoản rõ rệt nhưng bị ngắt dòng cứng:} Có \textbf{12.566/16.439 văn bản (76,44\%)} chứa cấu trúc \emph{``Điều X.''} (tổng cộng \textbf{87.578 Điều}, trung bình 6,97 Điều/văn bản), \textbf{81,03\%} có cấu trúc Khoản đánh số (\texttt{1.}, \texttt{2.}) và \textbf{12,36\%} có cấu trúc Chương. Tuy nhiên, có tới \textbf{15.913 văn bản (96,80\%)} bị ngắt dòng cứng (\texttt{\textbackslash n}) ngay giữa câu chữ thường do quá trình thu thập HTML. Baseline thay toàn bộ \texttt{\textbackslash n} bằng khoảng trắng và chuyển về chữ thường (\texttt{lower()}), làm mất hoàn toàn ranh giới dòng của các đề mục \emph{Chương / Điều / Khoản}.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{eda_length_distributions.pdf}
+    \caption{Phân bố độ dài theo số từ của (a) 16.439 văn bản pháp luật trong kho \texttt{export\_1} và (b) 2.745 đáp án chuẩn trong bộ dữ liệu \texttt{RES.xlsx}.}
+    \label{fig:eda_lengths}
+\end{figure}
+
+\subsection{Đặc trưng bộ câu hỏi -- câu trả lời (\texttt{RES.xlsx})}
+
+Tập \texttt{RES.xlsx} gồm 2 trang tính: trang thứ nhất chứa \textbf{2.745 cặp câu hỏi -- câu trả lời} kèm cột \emph{Số hiệu VBPL (Trích xuất)}; trang thứ hai thống kê tần suất của 311 số hiệu văn bản. Các phát hiện chính:
+
+\begin{enumerate}
+    \item \textbf{Sự bất đối xứng lớn giữa độ dài đáp án chuẩn và giới hạn sinh của Baseline:} Câu hỏi có độ dài ngắn gọn (trung bình \textbf{30,6 từ}, trung vị 30 từ, khoảng 11--71 từ). Ngược lại, đáp án chuẩn rất dài và chi tiết: trung bình \textbf{350,9 từ} (1.619 ký tự), trung vị \textbf{308 từ}, phân vị thứ 90 là \textbf{581 từ} và cực đại lên tới \textbf{2.084 từ}; có \textbf{78,91\%} đáp án dài trên 200 từ (Hình~\ref{fig:eda_lengths}b). Trong khi đó, Baseline giới hạn \texttt{max\_new\_tokens = 256} (\(\approx 170\)--\(190\) từ tiếng Việt) và dùng prompt yêu cầu \emph{``Trả lời ngắn gọn''}, khiến câu trả lời sinh ra luôn ngắn hơn nhiều so với đáp án chuẩn và bị phạt nặng bởi hệ số phạt độ dài (brevity penalty) của BLEU cũng như độ phủ từ vựng (Token Overlap, ROUGE-L recall).
+    \item \textbf{Khuôn mẫu văn phong pháp lý cố định:} Có \textbf{92,24\%} (2.532/2.745) đáp án trích dẫn trực tiếp số \emph{``Điều''}, \textbf{64,55\%} (1.772/2.745) mở đầu bằng cụm từ chuẩn \emph{``Căn cứ tại/theo [Khoản... Điều... Văn bản...] quy định như sau:''} và \textbf{38,03\%} trình bày dưới dạng danh sách gạch đầu dòng (\texttt{-}, \texttt{+}).
+    \item \textbf{Thiếu nhãn ở cột Số hiệu VBPL và khả năng khôi phục bằng biểu thức chính quy:} Trong 2.745 câu hỏi, có 1.973 câu có nhãn số hiệu văn bản ở cột Excel (314 số hiệu duy nhất) và \textbf{772 câu (28,12\%)} ghi \emph{``Không trích xuất được''}. Nguyên nhân là bộ trích xuất tạo ra file Excel chỉ bắt các mẫu số hiệu có dấu gạch chéo (như \texttt{50/2024/TT-NHNN}) mà bỏ sót các đạo luật của Quốc hội được trích dẫn bằng tên (như \emph{Luật Các tổ chức tín dụng 2024}, \emph{Bộ luật Lao động 2019}). Bằng cách xây dựng bộ trích xuất biểu thức chính quy kết hợp từ điển ánh xạ tên Luật sang số hiệu Quốc hội (\texttt{src/lawrag/data/corpus.py}), chúng tôi khôi phục được căn cứ pháp lý cho \textbf{645/772 câu} bị thiếu, nâng tổng số câu hỏi có nhãn căn cứ pháp lý lên \textbf{2.618/2.745 câu (95,37\%)} với 644 văn bản duy nhất.
+\end{enumerate}
+
+\subsection{Phân tích độ phủ (Corpus Coverage) và sự lệch phân bố (Distribution Shift)}
+\label{subsec:coverage}
+
+Một bước kiểm tra quan trọng thường bị bỏ qua khi xây dựng RAG là đo \textbf{độ phủ của kho văn bản đối với tập câu hỏi đánh giá} (tức tỉ lệ văn bản được đáp án chuẩn trích dẫn thực sự tồn tại trong 16.439 tệp của \texttt{export\_1}). Kết quả đối chiếu toàn diện bằng cả tên tệp, trường \emph{``Số:''} ở phần đầu văn bản và quét toàn văn cho thấy một phát hiện đặc biệt quan trọng:
+
+\begin{table}[H]
+\centering
+\caption{Thống kê độ phủ của kho văn bản \texttt{export\_1} (16.439 tệp) đối với tập câu hỏi \texttt{RES} (2.745 câu).}
+\label{tab:eda_coverage}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Hạng mục đối chiếu} & \textbf{Tổng trong RES} & \textbf{Có trong \texttt{export\_1}} & \textbf{Tỉ lệ (\%)} \\
+\midrule
+Số hiệu VBPL duy nhất (cột Excel gốc) & 314 & 8 & 2,55\% \\
+Số hiệu VBPL + Tên Luật duy nhất (sau khôi phục) & 644 & 18 & 2,80\% \\
+Số câu hỏi có văn bản gốc trong kho (theo nhãn Excel) & 1.973 & 51 & 2,58\% \\
+Số câu hỏi có văn bản gốc trong kho (sau khôi phục tên Luật) & 2.745 & \textbf{79} & \textbf{2,88\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{eda_corpus_vs_res_shift.pdf}
+    \caption{Sự lệch phân bố (Distribution Shift) giữa kho văn bản \texttt{export\_1} và tập câu hỏi \texttt{RES} theo (a) năm ban hành và (b) loại văn bản quy phạm pháp luật.}
+    \label{fig:eda_shift}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{eda_top_cited_docs.pdf}
+    \caption{15 văn bản pháp luật được trích dẫn nhiều nhất trong tập câu hỏi \texttt{RES}. Tất cả 15 văn bản đứng đầu này (thuộc lĩnh vực Ngân hàng -- Tín dụng giai đoạn 2024--2025) đều chưa có mặt trong thư mục \texttt{export\_1}.}
+    \label{fig:eda_top_docs}
+\end{figure}
+
+Nguyên nhân của việc chỉ có \textbf{18 văn bản} (tương ứng \textbf{79 câu hỏi}, chiếm 2,88\% toàn tập RES) có văn bản gốc trong \texttt{export\_1} được giải thích rõ qua Hình~\ref{fig:eda_shift} và Hình~\ref{fig:eda_top_docs}:
+\begin{itemize}
+    \item \textbf{Lệch lĩnh vực và loại văn bản:} Tập câu hỏi \texttt{RES} tập trung hoàn toàn vào lĩnh vực \textbf{Ngân hàng -- Tín dụng} với chủ yếu là các \textbf{Thông tư của Ngân hàng Nhà nước (\texttt{TT-NHNN}, chiếm 45,5\%)} và \textbf{Luật (\emph{Luật Các tổ chức tín dụng 2024} xuất hiện trong 443 câu hỏi)}. Ngược lại, kho văn bản \texttt{export\_1} chủ yếu gồm các \textbf{Quyết định (\texttt{QĐ}, chiếm 53,5\%, phần lớn của UBND các tỉnh và Bộ LĐTBXH)}, Nghị quyết (\texttt{NQ}, 10,8\%) và Kế hoạch (\texttt{KH}, 8,0\%), trong khi Thông tư chỉ chiếm 6,7\% và chỉ có 23 tệp thuộc Ngân hàng Nhà nước (hầu hết từ giai đoạn 2001--2022).
+    \item \textbf{Lệch thời gian ban hành:} Hơn \textbf{45\%} lượt trích dẫn trong \texttt{RES} thuộc về các văn bản mới ban hành năm \textbf{2024 và 2025} (như \texttt{52/2024/NĐ-CP} với 156 câu, \texttt{17/2024/TT-NHNN} với 87 câu, \texttt{39/2016/TT-NHNN} với 59 câu, \texttt{29/2024/TT-NHNN} với 56 câu), trong khi kho \texttt{export\_1} trải dài từ 1980--2024 và chỉ có 25 tệp của năm 2025. Ngay trong trang tính thứ hai của \texttt{RES.xlsx}, cột \emph{``Đã Crawl''} mới chỉ đánh dấu \texttt{r} cho 20/311 văn bản và thực tế chỉ có 2 trong số 20 văn bản đó (\texttt{6150/TB-BLĐTBXH} và \texttt{14/2022/TT-NHNN}) được đưa vào gói \texttt{export\_1}.
+\end{itemize}
+
+\subsection{Thiết kế tập đánh giá phân tầng cho Truy hồi và Sinh câu trả lời}
+
+Phát hiện từ EDA ở Mục~\ref{subsec:coverage} có ý nghĩa quyết định đối với phương pháp đánh giá khoa học của dự án:
+\begin{enumerate}
+    \item \textbf{Tập đánh giá cố định (End-to-End QA):} Với \texttt{SEED = 42}, chúng tôi trích xuất hai tập ngẫu nhiên tách rời gồm \textbf{\texttt{dev = 100} câu} (dùng để tinh chỉnh mô hình, prompt và siêu tham số) và \textbf{\texttt{test = 200} câu} (đóng băng, chỉ chạy một lần để báo cáo kết quả cuối cùng), thoả mãn yêu cầu đánh giá tối thiểu 100 cặp QA của đề bài.
+    \item \textbf{Tập đánh giá truy hồi có văn bản đích (\texttt{covered = 79} câu):} Nếu tính độ đo truy hồi (\(\text{Hit@}k, \text{MRR@}k\)) trên các câu hỏi mà văn bản đích không hề tồn tại trong kho 16.439 tệp thì mọi bộ truy hồi đều cho điểm 0 trên các câu đó. Do đó, ngoài việc báo cáo chỉ số trên tập \texttt{dev} và \texttt{test}, chúng tôi thiết lập tập \textbf{\texttt{res\_covered.csv} gồm toàn bộ 79 câu hỏi có văn bản gốc trong kho \texttt{export\_1}} (thuộc 18 văn bản như \texttt{6150/TB-BLĐTBXH}, \texttt{14/2022/TT-NHNN}, \emph{Bộ luật Lao động 2019} -- \texttt{45/2019/QH14}, \texttt{73/2024/NĐ-CP}, \texttt{595/QĐ-BHXH}\dots) để đo chính xác năng lực tìm kiếm của từng kỹ thuật Chunking, Embedding, Hybrid BM25+Dense và Reranker.
+\end{enumerate}

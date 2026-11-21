@@ -18,11 +18,12 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Khung báo cáo LaTeX tiếng Việt biên dịch bằng `tectonic` (`report/main.tex`)
 - [x] Quy chuẩn dự án nghiên cứu ML (`docs/PLAN.md`, `docs/PROGRESS.md`, `AGENTS.md`, `configs/`, `seed.py`)
 
-### Giai đoạn 1 — Khám phá dữ liệu (EDA - 1.0 điểm báo cáo) (22/11) ⏳
-- [ ] Thống kê kho văn bản (16.439 file): phân bố độ dài, loại văn bản (Luật, NĐ, TT, QĐ...), cơ quan ban hành, năm, tỉ lệ văn bản có cấu trúc "Điều/Khoản".
-- [ ] Thống kê bộ câu hỏi RES (2.745 cặp QA): phân bố độ dài câu hỏi & câu trả lời, cấu trúc câu trả lời ("Căn cứ..."), số lượng văn bản trích dẫn.
-- [ ] Phân tích **Độ phủ (Corpus Coverage)**: tỉ lệ số hiệu văn bản trong RES thực sự tồn tại trong 16.439 file corpus (xác định cận trên lý thuyết của Retrieval).
-- [ ] Xuất biểu đồ PDF vào `report/figures/` và viết mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
+### Giai đoạn 1 — Khám phá dữ liệu (EDA - 1.0 điểm báo cáo) (21/11) ✅
+- [x] Thống kê kho văn bản (16.439 file): trung bình 4.188 từ (trung vị 2.578 từ, max 174.697 từ); 76,44% có cấu trúc "Điều" (87.578 Điều), 81,03% có Khoản; 96,80% bị ngắt dòng cứng giữa câu; 53,5% là Quyết định (QĐ).
+- [x] Thống kê bộ câu hỏi RES (2.745 cặp QA): câu hỏi trung bình 30,6 từ; đáp án rất dài (trung bình 350,9 từ, trung vị 308 từ, 78,91% > 200 từ); 92,24% trích dẫn Điều, 64,55% mở đầu bằng "Căn cứ/Theo...".
+- [x] Khôi phục nhãn văn bản cho 645/772 câu bị ghi "Không trích xuất được" (ánh xạ tên Luật Quốc hội sang số hiệu), nâng số câu có nhãn lên 2.618/2.745 (95,37%).
+- [x] Phân tích **Độ phủ (Corpus Coverage) & Lệch phân bố**: Phát hiện chỉ có **18 văn bản** (tương ứng **79 câu hỏi**, 2,88% RES) thực sự tồn tại trong 16.439 file `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`. Đã trích xuất tập `res_covered.csv` (79 câu) làm benchmark chuyên biệt cho Retrieval.
+- [x] Xuất 3 biểu đồ PDF vào `report/figures/` và hoàn thành mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
 
 ### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (22/11) ⏳
 - [ ] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10 theo số hiệu văn bản).
@@ -54,7 +55,7 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 ---
 
-## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `dev`, 80 câu có nhãn VBPL)
+## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `covered` = 79 câu có văn bản trong kho & `dev` = 100 câu)
 
 | Mã TN | Cấu hình (`configs/`) | Chunking | Retriever / Embedding | Reranker | Hit@1 | Hit@5 | Hit@10 | MRR@10 | Ghi chú |
 |---|---|---|---|---|---:|---:|---:|---:|---|

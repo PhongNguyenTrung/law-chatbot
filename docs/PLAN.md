@@ -133,10 +133,10 @@ flowchart LR
 - Tải `Dataset.zip` (Drive), xuất RES sang `res.csv`; `requirements.txt`; cấu hình chạy được cả **Colab (GPU)** lẫn local.
 - Cố định **tập đánh giá**: chọn ngẫu nhiên có seed, ví dụ **dev = 100** câu (để tinh chỉnh) và **test = 200** câu (chỉ chạy để báo cáo) → tránh overfit prompt, thoả yêu cầu ≥100.
 
-### Giai đoạn 1 — EDA (phục vụ mục báo cáo 1đ)
-- Corpus: số file, phân bố độ dài, loại văn bản (Luật/NĐ/TT/QĐ/KH…), cơ quan ban hành, năm, tỉ lệ có cấu trúc "Điều".
-- RES: độ dài Q/A, phân bố chủ đề, số văn bản trích dẫn / câu, top văn bản, kiểu câu hỏi (định nghĩa, thủ tục, điều kiện, mức phạt…).
-- **Độ phủ**: bao nhiêu % số hiệu văn bản trong RES thực sự có trong corpus → giới hạn trên của retrieval (quan trọng để phân tích lỗi).
+### Giai đoạn 1 — EDA (phục vụ mục báo cáo 1đ) ✅ (21/11)
+- Corpus (16.439 file): trung bình 4.188 từ (median 2.578, max 174.697); 76,44% có cấu trúc "Điều" (87.578 Điều), 96,80% bị ngắt dòng cứng giữa câu; 53,5% là Quyết định (QĐ).
+- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 645/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.618/2.745 = 95,37%).
+- **Phát hiện quan trọng về Độ phủ (Corpus Coverage)**: chỉ có **18 văn bản** (tương ứng **79/2.745 câu hỏi = 2,88%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Do đó, thiết lập thêm tập `res_covered.csv` (79 câu có văn bản đích trong kho) để đo chính xác Hit@k/MRR@k của các phương pháp Retrieval, bên cạnh `dev` (100 câu) và `test` (200 câu) cho đánh giá End-to-End QA.
 
 ### Giai đoạn 2 — Tái lập baseline & khung đánh giá
 - Port metrics **nguyên văn** từ baseline vào `eval/metrics.py`; thêm retrieval metrics (Hit@k, MRR, Recall@k theo số hiệu VB).
