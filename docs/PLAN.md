@@ -138,9 +138,10 @@ flowchart LR
 - RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 645/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.618/2.745 = 95,37%).
 - **Phát hiện quan trọng về Độ phủ (Corpus Coverage)**: chỉ có **18 văn bản** (tương ứng **79/2.745 câu hỏi = 2,88%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Do đó, thiết lập thêm tập `res_covered.csv` (79 câu có văn bản đích trong kho) để đo chính xác Hit@k/MRR@k của các phương pháp Retrieval, bên cạnh `dev` (100 câu) và `test` (200 câu) cho đánh giá End-to-End QA.
 
-### Giai đoạn 2 — Tái lập baseline & khung đánh giá
-- Port metrics **nguyên văn** từ baseline vào `eval/metrics.py`; thêm retrieval metrics (Hit@k, MRR, Recall@k theo số hiệu VB).
-- Chạy baseline đúng cấu hình gốc trên dev/test → **E0**. Ghi lại cả bản "baseline + skip_prompt" để minh bạch.
+### Giai đoạn 2 — Tái lập baseline & khung đánh giá ✅ (21/11 — Code & Mục 3 Báo cáo hoàn tất)
+- Đã cài đặt đầy đủ: `lawrag/eval/retrieval_metrics.py` (Hit@k, MRR@k, Recall@k), `lawrag/chunking/fixed_size.py`, `lawrag/index/dense_faiss.py` (loại bỏ lỗi embed 2 lần của Baseline và hỗ trợ shard checkpoint), `lawrag/generation/llm.py` & `prompts.py`, `lawrag/eval/runner.py` (checkpoint từng câu hỏi), CLI `scripts/build_index.py` & `scripts/run_eval.py`, và notebook [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb).
+- Khai báo 2 cấu hình để minh bạch lỗi `return_full_text=True` của `Baseline.ipynb`: **E0** (`configs/e0_baseline.yaml` — giữ nguyên hành vi gốc trả về cả prompt) và **E0b** (`configs/e0b_baseline_clean.yaml` — chỉ lấy phần token sinh mới).
+- Đã viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
 
 ### Giai đoạn 3 — Cải thiện retrieval (đánh giá nhanh bằng Hit@k, không cần LLM)
 | ID | Thay đổi | Kỳ vọng |

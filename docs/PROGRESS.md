@@ -25,10 +25,14 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Phân tích **Độ phủ (Corpus Coverage) & Lệch phân bố**: Phát hiện chỉ có **18 văn bản** (tương ứng **79 câu hỏi**, 2,88% RES) thực sự tồn tại trong 16.439 file `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`. Đã trích xuất tập `res_covered.csv` (79 câu) làm benchmark chuyên biệt cho Retrieval.
 - [x] Xuất 3 biểu đồ PDF vào `report/figures/` và hoàn thành mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
 
-### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (22/11) ⏳
-- [ ] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10 theo số hiệu văn bản).
-- [ ] Cài đặt runner lưu log chuẩn hóa kèm metadata cấu hình/git commit (`lawrag/eval/runner.py`).
-- [ ] Chạy tái lập Baseline gốc (**E0**) trên tập `dev` (100 câu) và lưu kết quả.
+### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (21/11) ✅ (Code & Report sẵn sàng; chờ chạy GPU trên Colab)
+- [x] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10, Recall@k theo số hiệu văn bản chuẩn hoá).
+- [x] Cài đặt bộ chia đoạn Baseline (`lawrag/chunking/fixed_size.py`: ~176k chunks, gắn metadata `doc_id` và `filename`, chạy mất 17 giây thay vì 2 phút 30 giây của LangChain).
+- [x] Cài đặt FAISS Dense Index tối ưu (`lawrag/index/dense_faiss.py`: chỉ embed 1 lần thay vì lặp 2 lần như `Baseline.ipynb`, hỗ trợ lưu shard checkpoint `.npy` lên Drive để tự động resume).
+- [x] Cài đặt LLM wrapper & Prompt (`lawrag/generation/llm.py`, `prompts.py`) và phát hiện lỗi rò rỉ prompt của Baseline (`return_full_text=True`); tách thành 2 cấu hình `configs/e0_baseline.yaml` và `configs/e0b_baseline_clean.yaml`.
+- [x] Cài đặt runner lưu log chuẩn hóa kèm checkpoint từng câu hỏi & git commit (`lawrag/eval/runner.py`, `scripts/build_index.py`, `scripts/run_eval.py`).
+- [x] Tạo notebook Colab [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) và viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
+- [ ] Chạy [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) trên Colab GPU L4 để điền số thực nghiệm E0 & E0b vào bảng dưới.
 
 ### Giai đoạn 3 — Cải thiện Retrieval (23/11 – 24/11) ⏳
 - [ ] **E1**: Làm sạch văn bản (nối dòng bị ngắt cứng), trích xuất metadata số hiệu văn bản từ tên file/nội dung, chia đoạn theo cấu trúc **Điều / Khoản** kèm prefix tiêu đề văn bản.
