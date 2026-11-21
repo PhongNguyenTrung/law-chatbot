@@ -1,46 +1,57 @@
 # law-chatbot
 
-Hệ thống hỏi đáp pháp luật tiếng Việt dựa trên **Retrieval-Augmented Generation (RAG)**, cải tiến từ baseline của bài tập [RAG-assignment](RAG-assignment/RAG_Assignment.pdf).
+Hệ thống hỏi đáp pháp luật tiếng Việt dựa trên **Retrieval-Augmented Generation (RAG)**, cải tiến từ hệ thống baseline của bài tập [RAG-assignment](RAG-assignment/RAG_Assignment.pdf).
 
-## Cấu trúc
+> 📋 **Theo dõi dự án ngay trong repo:**
+> - [**`docs/PLAN.md`**](docs/PLAN.md) — Kế hoạch tổng thể, kiến trúc hệ thống, thiết kế thực nghiệm (E0–E9) và lịch trình.
+> - [**`docs/PROGRESS.md`**](docs/PROGRESS.md) — Checklist tiến độ từng giai đoạn và bảng ghi kết quả thực nghiệm (Ablation Log).
+> - [**`AGENTS.md`**](AGENTS.md) — Quy chuẩn tái lập nghiên cứu và quy tắc cập nhật tiến độ.
+
+## Cấu trúc thư mục
 
 ```
-RAG-assignment/      đề bài, notebook baseline, RES.xlsx (2.745 cặp QA)
-src/lawrag/          package chính
-  config.py          đường dẫn tự nhận Colab/local (ghi đè bằng LAWRAG_*)
-  data/              load RES, tách dev/test, đọc corpus
-  chunking/ index/ retrieval/ generation/
-  eval/metrics.py    5 metric sao y baseline (Cosine, Jaccard, Token Overlap, BLEU, ROUGE-L)
-scripts/             CLI: make_splits, build_index, run_eval, ...
-notebooks/           00_colab_setup + notebook thí nghiệm / demo
-tests/               pytest
-report/              báo cáo LaTeX tiếng Việt (XeLaTeX)
-data/ artifacts/ results/   (gitignored) dữ liệu, index, kết quả
+RAG-assignment/      Đề bài (PDF), notebook Baseline.ipynb, RES.xlsx (2.745 cặp QA)
+docs/                PLAN.md (kế hoạch) & PROGRESS.md (bảng theo dõi tiến độ & kết quả)
+configs/             File cấu hình YAML cho từng thí nghiệm (e0_baseline.yaml, ...)
+src/lawrag/          Package mã nguồn chính
+  config.py          Đường dẫn tự động nhận diện Colab / Local (ghi đè qua biến LAWRAG_*)
+  seed.py            Cố định random seed (Python, NumPy, PyTorch)
+  data/              Đọc RES.xlsx, chia tập dev/test cố định, đọc kho văn bản
+  chunking/          Chia văn bản (fixed-size baseline vs. theo cấu trúc Điều/Khoản)
+  index/             FAISS dense index & BM25 sparse index
+  retrieval/         Dense, Hybrid (BM25 + Dense RRF), Cross-Encoder Reranker
+  generation/        Khởi tạo LLM (< 4B) và quản lý prompt
+  eval/metrics.py    5 độ đo sao y baseline (Cosine, Jaccard, Token Overlap, BLEU, ROUGE-L)
+scripts/             CLI chạy độc lập: make_splits.py, eda.py, build_index.py, run_eval.py
+notebooks/           00_colab_setup.ipynb + các notebook chạy trên Colab GPU
+tests/               Unit tests (pytest)
+report/              Báo cáo LaTeX tiếng Việt (biên dịch bằng XeLaTeX / tectonic)
+data/ artifacts/ results/   (gitignored) Dữ liệu thô, index và file CSV kết quả
 ```
 
-## Chạy trên Google Colab (khuyến nghị)
+## Chạy trên Google Colab (GPU L4 / A100)
 
-1. Colab ▸ 🔑 Secrets: thêm `HF_TOKEN` (và `GH_TOKEN` nếu repo private).
-2. Mở [`notebooks/00_colab_setup.ipynb`](notebooks/00_colab_setup.ipynb) trên Colab (*File ▸ Open notebook ▸ GitHub*), chọn GPU **L4**, chạy toàn bộ.
-   Notebook sẽ clone repo, `pip install -e .[rag]`, tải `Dataset.zip` vào `/content/data`, và lưu index/kết quả lên `MyDrive/law-chatbot/`.
+1. Vào Colab ▸ 🔑 **Secrets**: thêm `HF_TOKEN` và `GH_TOKEN` (GitHub fine-grained token có quyền đọc repo `law-chatbot`), bật *Notebook access*.
+2. Mở [`notebooks/00_colab_setup.ipynb`](notebooks/00_colab_setup.ipynb) trên Colab (*File ▸ Open notebook ▸ GitHub*), chọn GPU **L4**, chạy toàn bộ các ô.
+   - Notebook sẽ clone/pull repo, cài `pip install -e .[rag]`, tải và giải nén `Dataset.zip` vào `/content/data` (ổ đĩa local của runtime để đọc nhanh), và gắn kết thư mục lưu trữ lâu dài tại `MyDrive/law-chatbot/`.
 
-## Chạy local (EDA, test, phát triển)
+## Chạy ở máy Local (Phát triển, Unit Test, EDA)
 
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
-uv pip install -e ".[dev]"            # thêm ".[rag,dev]" nếu cần embedding/LLM
-# đặt Dataset.zip vào data/raw/ rồi giải nén
-python scripts/make_splits.py         # -> data/processed/res_{dev,test}.csv
-pytest
+uv pip install -e ".[dev]"            # thêm ".[rag,dev]" nếu cần chạy model ở local
+python scripts/make_splits.py         # tạo data/processed/res_{dev,test}.csv (seed=42)
+pytest                                # chạy bộ unit test
 ```
 
-## Báo cáo
+## Biên dịch báo cáo LaTeX
 
 ```bash
-cd report && tectonic main.tex        # hoặc Overleaf với compiler XeLaTeX
+cd report && tectonic -o build main.tex   # xuất ra report/build/main.pdf
 ```
 
-## Đánh giá
+## Chuẩn tái lập thực nghiệm (Reproducibility)
 
-- Tập đánh giá cố định (seed 42): **dev = 100** câu để tinh chỉnh, **test = 200** câu chỉ dùng cho kết quả cuối.
-- Metric Cosine luôn dùng `keepitreal/vietnamese-sbert` (giống baseline) để so sánh công bằng.
+- **Tập đánh giá cố định (`SEED = 42`)**: `dev = 100` câu dùng để tinh chỉnh; `test = 200` câu chỉ chạy một lần cho kết quả báo cáo cuối cùng.
+- **So sánh công bằng**: Độ đo `Cosine_Similarity` luôn được tính bằng mô hình `keepitreal/vietnamese-sbert` (như baseline) cho mọi thí nghiệm, kể cả khi hệ thống dùng mô hình embedding khác để truy hồi.
+- **Cấu hình hoá**: Mọi siêu tham số của thí nghiệm đều được định nghĩa trong `configs/*.yaml`.

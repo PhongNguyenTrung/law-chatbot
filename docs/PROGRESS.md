@@ -1,0 +1,83 @@
+# Bảng theo dõi tiến độ & Thực nghiệm (Project Tracker)
+
+Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, trạng thái các giai đoạn và sổ nhật ký kết quả thực nghiệm (Ablation Log). Bạn có thể mở file này trên IDE hoặc GitHub để theo dõi toàn bộ dự án.
+
+> Kế hoạch chi tiết & kiến trúc xem tại: [`docs/PLAN.md`](PLAN.md)
+
+---
+
+## 1. Checklist Tiến độ theo Giai đoạn
+
+### Giai đoạn 0 — Chuẩn bị môi trường & dữ liệu (21/11) ✅
+- [x] Khung package chuẩn `src/lawrag` (`pyproject.toml`, editable install)
+- [x] Quản lý đường dẫn tự động nhận diện Local vs Colab (`lawrag/config.py`)
+- [x] Port nguyên văn 5 metrics của Baseline + 8 unit tests (`lawrag/eval/metrics.py`)
+- [x] Tải `Dataset.zip` (16.439 văn bản) về local `data/raw/export_1`
+- [x] Chia tập đánh giá cố định với `SEED = 42`: `dev = 100`, `test = 200` (`data/processed/res_{dev,test}.csv`)
+- [x] Notebook khởi tạo Colab (`notebooks/00_colab_setup.ipynb`)
+- [x] Khung báo cáo LaTeX tiếng Việt biên dịch bằng `tectonic` (`report/main.tex`)
+- [x] Quy chuẩn dự án nghiên cứu ML (`docs/PLAN.md`, `docs/PROGRESS.md`, `AGENTS.md`, `configs/`, `seed.py`)
+
+### Giai đoạn 1 — Khám phá dữ liệu (EDA - 1.0 điểm báo cáo) (22/11) ⏳
+- [ ] Thống kê kho văn bản (16.439 file): phân bố độ dài, loại văn bản (Luật, NĐ, TT, QĐ...), cơ quan ban hành, năm, tỉ lệ văn bản có cấu trúc "Điều/Khoản".
+- [ ] Thống kê bộ câu hỏi RES (2.745 cặp QA): phân bố độ dài câu hỏi & câu trả lời, cấu trúc câu trả lời ("Căn cứ..."), số lượng văn bản trích dẫn.
+- [ ] Phân tích **Độ phủ (Corpus Coverage)**: tỉ lệ số hiệu văn bản trong RES thực sự tồn tại trong 16.439 file corpus (xác định cận trên lý thuyết của Retrieval).
+- [ ] Xuất biểu đồ PDF vào `report/figures/` và viết mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
+
+### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (22/11) ⏳
+- [ ] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10 theo số hiệu văn bản).
+- [ ] Cài đặt runner lưu log chuẩn hóa kèm metadata cấu hình/git commit (`lawrag/eval/runner.py`).
+- [ ] Chạy tái lập Baseline gốc (**E0**) trên tập `dev` (100 câu) và lưu kết quả.
+
+### Giai đoạn 3 — Cải thiện Retrieval (23/11 – 24/11) ⏳
+- [ ] **E1**: Làm sạch văn bản (nối dòng bị ngắt cứng), trích xuất metadata số hiệu văn bản từ tên file/nội dung, chia đoạn theo cấu trúc **Điều / Khoản** kèm prefix tiêu đề văn bản.
+- [ ] **E2**: Thử nghiệm & so sánh các mô hình Embedding tiếng Việt (`vietnamese-sbert`, `bkai-foundation-models/vietnamese-bi-encoder`, `BAAI/bge-m3`).
+- [ ] **E3**: Truy hồi lai (Hybrid Search) kết hợp **BM25** (tách từ tiếng Việt) + **Dense Vector** qua Reciprocal Rank Fusion (RRF).
+- [ ] **E4**: Xếp hạng lại (Cross-Encoder Reranker) từ top-50 xuống top-$k$.
+- [ ] **E5**: Nhận diện số hiệu văn bản trong câu hỏi để lọc/ưu tiên (Metadata Filtering / Boosting).
+
+### Giai đoạn 4 — Cải thiện Generation & Tích hợp ngữ cảnh (25/11 – 26/11) ⏳
+- [ ] **E6**: Thay LLM base (`Qwen1.5-1.8B`) bằng Instruct LLM < 4B (`Qwen2.5-3B-Instruct`), dùng đúng chat template và tách bỏ phần prompt khỏi câu trả lời.
+- [ ] **E7**: Thiết kế Prompt theo văn phong pháp lý chuẩn của RES (*"Căn cứ tại ... quy định như sau:"*).
+- [ ] **E8**: Tinh chỉnh `max_new_tokens` (512–1024) để tránh phạt độ dài (BLEU brevity penalty & ROUGE-L recall).
+- [ ] **E9**: Sắp xếp & định dạng ngữ cảnh kèm nhãn nguồn `[Văn bản X - Điều Y]`.
+- [ ] Chạy đánh giá chốt trên tập **Test (200 câu)** cho E0 và cấu hình tốt nhất.
+
+### Giai đoạn 5 — Demo (2.0 điểm) (27/11) ⏳
+- [ ] Ứng dụng giao diện **Gradio** (`app/gradio_app.py`) hiển thị câu trả lời, căn cứ pháp lý và các đoạn văn bản truy hồi được.
+- [ ] Notebook Demo chạy 1-click trên Colab.
+
+### Giai đoạn 6 — Hoàn thiện Báo cáo LaTeX (5.0 điểm) (28/11 – 29/11) ⏳
+- [ ] Script tự động xuất bảng LaTeX từ `results/*.csv` (`scripts/make_tables.py`).
+- [ ] Viết đầy đủ các mục Phương pháp, Thực nghiệm, Phân tích lỗi và Hướng dẫn chạy.
+- [ ] Kiểm tra chéo toàn bộ số liệu và đóng gói nộp bài trước **29/11 23:59**.
+
+---
+
+## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `dev`, 80 câu có nhãn VBPL)
+
+| Mã TN | Cấu hình (`configs/`) | Chunking | Retriever / Embedding | Reranker | Hit@1 | Hit@5 | Hit@10 | MRR@10 | Ghi chú |
+|---|---|---|---|---|---:|---:|---:|---:|---|
+| **E0** | `e0_baseline.yaml` | 2000 ký tự, lower | `vietnamese-sbert` (top-5) | — | — | — | — | — | Baseline gốc |
+| **E1** | `e1_legal_chunk.yaml` | Theo Điều/Khoản + prefix | `vietnamese-sbert` | — | — | — | — | — | Giữ cấu trúc & chữ hoa |
+| **E2a** | `e2_bkai.yaml` | Theo Điều/Khoản + prefix | `vietnamese-bi-encoder` | — | — | — | — | — | Đổi embedding |
+| **E2b** | `e2_bgem3.yaml` | Theo Điều/Khoản + prefix | `bge-m3` | — | — | — | — | — | Đổi embedding |
+| **E3** | `e3_hybrid.yaml` | Theo Điều/Khoản + prefix | BM25 + Dense (RRF) | — | — | — | — | — | Truy hồi lai |
+| **E4** | `e4_rerank.yaml` | Theo Điều/Khoản + prefix | BM25 + Dense (RRF) | Cross-Encoder | — | — | — | — | Rerank top-50 → top-5 |
+| **E5** | `e5_doc_boost.yaml` | Theo Điều/Khoản + prefix | Hybrid + Boost số hiệu VB | Cross-Encoder | — | — | — | — | Ưu tiên số hiệu khớp câu hỏi |
+
+---
+
+## 3. Sổ nhật ký Thực nghiệm — Sinh câu trả lời (End-to-End QA trên `dev` 100 câu & `test` 200 câu)
+
+> **Lưu ý:** Cột `Cosine` luôn tính bằng mô hình cố định `keepitreal/vietnamese-sbert` để đảm bảo công bằng tuyệt đối với Baseline.
+
+| Mã TN | Tập | Retrieval | LLM (< 4B) | Prompt / Max tokens | Cosine | Jaccard | Overlap | BLEU | ROUGE-L |
+|---|---|---|---|---|---:|---:|---:|---:|---:|
+| **E0** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline / 256 | — | — | — | — | — |
+| **E6** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Baseline + chat tpl / 256 | — | — | — | — | — |
+| **E7** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 256 | — | — | — | — | — |
+| **E8** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 768 | — | — | — | — | — |
+| **E9** | dev (100) | Best + Context fmt | `Qwen2.5-3B-Instruct` | Pháp lý + nhãn nguồn / 768 | — | — | — | — | — |
+| **E0 (Test)** | **test (200)** | Baseline | `Qwen1.5-1.8B` | Baseline / 256 | — | — | — | — | — |
+| **Final (Test)** | **test (200)** | Cấu hình tốt nhất | `Qwen2.5-3B-Instruct` | Cấu hình tốt nhất | — | — | — | — | — |

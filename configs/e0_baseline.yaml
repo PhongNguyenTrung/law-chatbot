@@ -1,0 +1,29 @@
+# E0: Exact baseline reproduction (matches RAG-assignment/Baseline.ipynb)
+experiment_id: E0_baseline
+seed: 42
+
+chunking:
+  method: fixed_char
+  chunk_size: 2000
+  chunk_overlap: 50
+  lowercase: true
+  strip_newlines: true
+
+retrieval:
+  method: dense
+  embedding_model: keepitreal/vietnamese-sbert
+  top_k: 5
+
+generation:
+  model_id: Qwen/Qwen1.5-1.8B
+  use_chat_template: false
+  return_new_tokens_only: false
+  temperature: 0.0
+  max_new_tokens: 256
+  prompt_style: baseline
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert
+  splits:
+    dev: 100
+    test: 200
