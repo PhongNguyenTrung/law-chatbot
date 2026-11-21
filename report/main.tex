@@ -1,0 +1,62 @@
+% !TEX program = xelatex
+% Biên dịch: tectonic report/main.tex   (hoặc Overleaf, compiler = XeLaTeX)
+\documentclass[12pt,a4paper]{article}
+
+% ---------- Ngôn ngữ & font ----------
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[
+  Extension = .otf,
+  UprightFont = *-regular,
+  BoldFont = *-bold,
+  ItalicFont = *-italic,
+  BoldItalicFont = *-bolditalic]
+\usepackage[vietnamese]{babel}
+
+% ---------- Bố cục ----------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% ---------- Toán, bảng, hình ----------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{float}
+\usepackage{caption,subcaption}
+\usepackage{xcolor}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,columns=fullflexible}
+
+% ---------- Liên kết & tài liệu tham khảo ----------
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+
+\newcommand{\sysname}{LawRAG}
+
+\title{\textbf{Bài tập lớn Retrieval-Augmented Generation}\\[4pt]
+       \large Xây dựng hệ thống hỏi đáp pháp luật tiếng Việt}
+\author{Nguyễn Trung Phong\\ MSSV: \texttt{TODO}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\input{sections/00_tom_tat}
+\end{abstract}
+\tableofcontents
+\newpage
+
+\input{sections/01_gioi_thieu}
+\input{sections/02_du_lieu}
+\input{sections/03_baseline}
+\input{sections/04_phuong_phap}
+\input{sections/05_thuc_nghiem}
+\input{sections/06_phan_tich_loi}
+\input{sections/07_huong_dan_chay}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

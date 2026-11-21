@@ -1,0 +1,32 @@
+# Data & generated artifacts (stored on Google Drive, not in git)
+data/
+artifacts/
+results/*
+!results/.gitkeep
+*.zip
+faiss_db/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# LaTeX build outputs
+report/build/
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.bbl
+report/*.blg
+report/*.pdf
+!report/figures/*.pdf
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+.env

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lawrag"
+version = "0.1.0"
+description = "Vietnamese law question-answering with Retrieval-Augmented Generation"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# Core deps: light, needed everywhere (local EDA + Colab).
+# NOTE: torch is intentionally NOT listed -> use the version preinstalled on Colab.
+dependencies = [
+    "numpy",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+    "scikit-learn>=1.3",
+    "tqdm",
+    "pyyaml",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+# Retrieval / generation stack (Colab GPU runtime)
+rag = [
+    "sentence-transformers>=3.0",
+    "transformers>=4.45",
+    "accelerate",
+    "faiss-cpu>=1.8",
+    "bm25s>=0.2",
+    "pyvi>=0.1.1",
+    "gradio>=4.0",
+]
+# Fast batched generation; installs its own torch -> only install when needed
+vllm = ["vllm"]
+dev = ["pytest>=8", "jupyter", "ipykernel"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
