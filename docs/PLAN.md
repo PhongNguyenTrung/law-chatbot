@@ -19,7 +19,7 @@
 2. **Chunk quá dài so với embedding**: 2000 ký tự (~400–500 từ) trong khi vietnamese-sbert chỉ nhận tối đa ~256 token → phần lớn chunk bị **cắt cụt khi embed**.
 3. **Embedding yếu**, chỉ dense search, không có BM25/hybrid, không rerank.
 4. **LLM là base model** (không phải instruct/chat), `HuggingFacePipeline` mặc định trả về cả prompt (`return_full_text`), `max_new_tokens=256` quá ngắn.
-5. **Prompt yêu cầu "trả lời ngắn gọn"** trong khi đáp án chuẩn rất dài → bị phạt bởi BLEU brevity penalty, Token Overlap, ROUGE-L recall.
+5. **Prompt yêu cầu "trả lời ngắn gọn"** trong khi đáp án chuẩn dài trung bình 351 từ → bị phạt bởi BLEU brevity penalty, Token Overlap, ROUGE-L recall.
 
 **Đặc điểm RES dataset (thống kê nhanh):**
 - 2.745 câu hỏi; câu hỏi trung bình ~31 từ; **đáp án trung bình ~351 từ (median 308, max 2.084)**.
@@ -34,17 +34,22 @@
 
 ```mermaid
 flowchart LR
-    A["16.440 file .txt"] --> B["Làm sạch + trích metadata<br/>(số hiệu, loại VB, cơ quan, ngày, tiêu đề)"]
-    B --> C["Chunk theo cấu trúc<br/>Chương / Điều / Khoản"]
-    C --> D1["Dense index<br/>(FAISS, embedding VN mạnh)"]
-    C --> D2["Sparse index<br/>(BM25 + tách từ tiếng Việt)"]
-    Q["Câu hỏi"] --> P["Tiền xử lý câu hỏi<br/>(trích số hiệu VB nếu có)"]
-    P --> D1 & D2
-    D1 & D2 --> F["Hybrid fusion (RRF)<br/>+ lọc/ưu tiên theo số hiệu"]
-    F --> R["Reranker cross-encoder<br/>top-50 → top-k"]
-    R --> G["Ghép ngữ cảnh có trích dẫn<br/>(tên VB + Điều)"]
-    G --> L["LLM instruct < 4B<br/>prompt theo văn phong 'Căn cứ…'"]
-    L --> O["Câu trả lời"]
+    subgraph Offline["1. Pha lập chỉ mục (Offline Indexing — chỉ 16.439 văn bản)"]
+        A["16.439 file .txt<br/>(Kho văn bản export_1)"] --> B["Làm sạch + trích metadata<br/>(số hiệu, loại VB, tiêu đề)"]
+        B --> C["Chunk theo cấu trúc<br/>Chương / Điều / Khoản"]
+        C -- "lưu vector vào" --> D1[("Dense Index<br/>(FAISS)")]
+        C -- "lưu từ khoá vào" --> D2[("Sparse Index<br/>(BM25 + pyvi)")]
+    end
+
+    subgraph Online["2. Pha truy vấn (Online Querying — với từng câu hỏi)"]
+        Q["Câu hỏi của người dùng<br/>(hoặc câu hỏi đánh giá từ RES)"] --> P["Tiền xử lý câu hỏi<br/>(embed câu hỏi + tách từ + trích số hiệu VB)"]
+        P -- "truy vấn top-N" --> D1 & D2
+        D1 & D2 -- "danh sách chunk ứng viên" --> F["Hybrid fusion (RRF)<br/>+ ưu tiên theo số hiệu VB"]
+        F --> R["Reranker cross-encoder<br/>top-50 → top-k"]
+        R --> G["Ghép ngữ cảnh có trích dẫn<br/>(Số hiệu VB + Điều)"]
+        G --> L["LLM instruct < 4B<br/>prompt văn phong 'Căn cứ…'"]
+        L --> O["Câu trả lời"]
+    end
 ```
 
 ### Lựa chọn thành phần (ứng viên để thử nghiệm)
@@ -124,7 +129,7 @@ flowchart LR
 ## 5. Các giai đoạn thực hiện
 
 ### Giai đoạn 0 — Chuẩn bị môi trường & dữ liệu ✅ (21/11)
-- Đã xong: khung repo, `pyproject.toml`, `config.py` (tự nhận Colab/local), port metrics + 8 unit test chạy pass, `notebooks/00_colab_setup.ipynb`, khung `report/` (biên dịch được bằng tectonic), dataset đã tải về local (`data/raw/export_1`, 16.439 file, 537 MB).
+- Đã xong: khung repo, `pyproject.toml`, `config.py` (tự nhận Colab/local), port metrics + 8 unit test chạy pass, `notebooks/00_colab_setup.ipynb`, khung `report/` (biên dịch được bằng tectonic), dataset đã tải về local (`data/raw/export_1`, 16.439 file, 428,5 MB).
 - Splits: `data/processed/res_{dev,test}.csv` (dev 100 / test 200, seed 42).
 - Ghi chú cho GĐ1:
   - **772/2.745 câu (28%) không có số hiệu VBPL** ("Không trích xuất được"), nên Hit@k chỉ tính được trên phần còn lại.
@@ -134,9 +139,11 @@ flowchart LR
 - Cố định **tập đánh giá**: chọn ngẫu nhiên có seed, ví dụ **dev = 100** câu (để tinh chỉnh) và **test = 200** câu (chỉ chạy để báo cáo) → tránh overfit prompt, thoả yêu cầu ≥100.
 
 ### Giai đoạn 1 — EDA (phục vụ mục báo cáo 1đ) ✅ (21/11)
-- Corpus (16.439 file): trung bình 4.188 từ (median 2.578, max 174.697); 76,44% có cấu trúc "Điều" (87.578 Điều), 96,80% bị ngắt dòng cứng giữa câu; 53,5% là Quyết định (QĐ).
-- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 645/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.618/2.745 = 95,37%).
-- **Phát hiện quan trọng về Độ phủ (Corpus Coverage)**: chỉ có **18 văn bản** (tương ứng **79/2.745 câu hỏi = 2,88%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Do đó, thiết lập thêm tập `res_covered.csv` (79 câu có văn bản đích trong kho) để đo chính xác Hit@k/MRR@k của các phương pháp Retrieval, bên cạnh `dev` (100 câu) và `test` (200 câu) cho đánh giá End-to-End QA.
+- Corpus (16.439 file): trung bình 4.188 từ (median 2.578, max 174.697); 73,34% có tiêu đề "Điều X." (80.210 Điều), 96,79% bị ngắt dòng cứng giữa cụm từ; 53,5% là Quyết định (QĐ).
+- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 682/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.655/2.745 = 96,72%, ứng với 573 văn bản khác nhau).
+- **Độ phủ của kho văn bản**: chỉ có **15 văn bản** (tương ứng **75/2.745 câu hỏi = 2,73%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Khớp số hiệu thô cho 19 văn bản / 79 câu, nhưng số hiệu không có năm (`145/QĐ-TTg`…) và số hiệu UBND/HĐND bị dùng lại, nên phải kiểm tra năm/địa phương ban hành trong header (`match_citation`).
+- Tập đo Hit@k/MRR@k cho Retrieval: `res_covered.csv` (**69 câu**, loại các câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng, chỉ báo cáo cuối cùng cùng `test`. `dev` (100 câu) và `test` (200 câu) dùng cho đánh giá End-to-End QA.
+- **Đóng băng `eval_v2` trước E0**: nhãn RES và 4 tập được cố định ở `configs/eval_v2.json` (tag `eval-v2`; `eval_v1` bị thay trước E0). Code hệ thống không đọc RES; bảng tên luật → số hiệu cho E5 tạo từ kho văn bản. Thống kê thiết kế (độ dài, văn phong) lấy từ 2.545 câu không thuộc `test`.
 
 ### Giai đoạn 2 — Tái lập baseline & khung đánh giá ✅ (21/11 — Code & Mục 3 Báo cáo hoàn tất)
 - Đã cài đặt đầy đủ: `lawrag/eval/retrieval_metrics.py` (Hit@k, MRR@k, Recall@k), `lawrag/chunking/fixed_size.py`, `lawrag/index/dense_faiss.py` (loại bỏ lỗi embed 2 lần của Baseline và hỗ trợ shard checkpoint), `lawrag/generation/llm.py` & `prompts.py`, `lawrag/eval/runner.py` (checkpoint từng câu hỏi), CLI `scripts/build_index.py` & `scripts/run_eval.py`, và notebook [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb).

@@ -19,10 +19,12 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Quy chuẩn dự án nghiên cứu ML (`docs/PLAN.md`, `docs/PROGRESS.md`, `AGENTS.md`, `configs/`, `seed.py`)
 
 ### Giai đoạn 1 — Khám phá dữ liệu (EDA - 1.0 điểm báo cáo) (21/11) ✅
-- [x] Thống kê kho văn bản (16.439 file): trung bình 4.188 từ (trung vị 2.578 từ, max 174.697 từ); 76,44% có cấu trúc "Điều" (87.578 Điều), 81,03% có Khoản; 96,80% bị ngắt dòng cứng giữa câu; 53,5% là Quyết định (QĐ).
-- [x] Thống kê bộ câu hỏi RES (2.745 cặp QA): câu hỏi trung bình 30,6 từ; đáp án rất dài (trung bình 350,9 từ, trung vị 308 từ, 78,91% > 200 từ); 92,24% trích dẫn Điều, 64,55% mở đầu bằng "Căn cứ/Theo...".
-- [x] Khôi phục nhãn văn bản cho 645/772 câu bị ghi "Không trích xuất được" (ánh xạ tên Luật Quốc hội sang số hiệu), nâng số câu có nhãn lên 2.618/2.745 (95,37%).
-- [x] Phân tích **Độ phủ (Corpus Coverage) & Lệch phân bố**: Phát hiện chỉ có **18 văn bản** (tương ứng **79 câu hỏi**, 2,88% RES) thực sự tồn tại trong 16.439 file `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`. Đã trích xuất tập `res_covered.csv` (79 câu) làm benchmark chuyên biệt cho Retrieval.
+- [x] Thống kê kho văn bản (16.439 file): trung bình 4.188 từ (trung vị 2.578 từ, max 174.697 từ); 73,34% có tiêu đề "Điều X." (80.210 Điều), 81,03% có Khoản; 96,79% bị ngắt dòng cứng giữa cụm từ (quét toàn văn); 53,5% là Quyết định (QĐ).
+- [x] Thống kê bộ câu hỏi RES (2.745 cặp QA): câu hỏi trung bình 30,6 từ; đáp án dài (trung bình 350,9 từ, trung vị 308 từ, 78,91% > 200 từ); 92,24% trích dẫn Điều, 64,55% mở đầu bằng "Căn cứ/Theo...".
+- [x] Khôi phục nhãn văn bản cho 682/772 câu bị ghi "Không trích xuất được" (ánh xạ tên Luật Quốc hội sang số hiệu, sửa số hiệu bị cắt cụt trong cột Excel, bỏ số hiệu trùng, gộp các cách viết khác nhau của cùng một luật), nâng số câu có nhãn lên 2.655/2.745 (96,72%), ứng với 573 văn bản khác nhau.
+- [x] Phân tích **độ phủ và lệch phân bố**: khớp số hiệu thô (tên file + trường "Số:") được 19 văn bản / 79 câu, nhưng 4 số hiệu là văn bản khác năm (`145/QĐ-TTg`, `177/TTg`, `282/QĐ-TTg`, `07/VBHN-VPQH`). Sau khi kiểm tra năm/địa phương ban hành (`match_citation`), chỉ còn **15 văn bản** (tương ứng **75 câu hỏi**, 2,73% RES) thực sự tồn tại trong `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`.
+- [x] Tập benchmark Retrieval không rò rỉ `test`: `res_covered.csv` (**69 câu**, đã loại câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng cùng `test`. Chỉ `scripts/make_splits.py` ghi các file split; `scripts/eda.py` chỉ đọc `dev`/`covered`.
+- [x] **Đóng băng tập đánh giá `eval_v2`** (`configs/eval_v2.json`, git tag `eval-v2`; thay `eval_v1` trước E0 vì còn sót nhãn cắt cụt `72/2025/QH`, `47/2010/QH`; 4 tập không đổi, chỉ nhãn đổi): mã băm nhãn RES + danh sách qid của `dev`/`test`/`covered`/`covered_test`; `tests/test_eval_freeze.py` báo lỗi nếu thay đổi. `tests/test_system_boundary.py` chặn code hệ thống đọc RES. Thống kê thiết kế tính trên 2.545 câu không thuộc `test` (đáp án trung bình 351,0 từ, 79,33% > 200 từ, 64,60% mở đầu "Căn cứ/Theo").
 - [x] Xuất 3 biểu đồ PDF vào `report/figures/` và hoàn thành mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
 
 ### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (21/11) ✅ (Code & Report sẵn sàng; chờ chạy GPU trên Colab)
@@ -59,7 +61,7 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 ---
 
-## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `covered` = 79 câu có văn bản trong kho & `dev` = 100 câu)
+## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `covered` = 69 câu có văn bản trong kho, không thuộc `test` & `dev` = 100 câu; `covered_test` = 6 câu chỉ chạy cùng `test` ở cuối)
 
 | Mã TN | Cấu hình (`configs/`) | Chunking | Retriever / Embedding | Reranker | Hit@1 | Hit@5 | Hit@10 | MRR@10 | Ghi chú |
 |---|---|---|---|---|---:|---:|---:|---:|---|

@@ -1,6 +1,8 @@
-# Data & generated artifacts (stored on Google Drive, not in git)
+# Data & generated artifacts (stored on Google Drive, not in git), at any depth.
+# Exception: `src/lawrag/data/` is source code (loaders), not data.
 data/
 artifacts/
+!src/lawrag/data/
 results/*
 !results/.gitkeep
 *.zip
