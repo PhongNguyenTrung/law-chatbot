@@ -34,17 +34,22 @@
 
 ```mermaid
 flowchart LR
-    A["16.440 file .txt"] --> B["Làm sạch + trích metadata<br/>(số hiệu, loại VB, cơ quan, ngày, tiêu đề)"]
-    B --> C["Chunk theo cấu trúc<br/>Chương / Điều / Khoản"]
-    C --> D1["Dense index<br/>(FAISS, embedding VN mạnh)"]
-    C --> D2["Sparse index<br/>(BM25 + tách từ tiếng Việt)"]
-    Q["Câu hỏi"] --> P["Tiền xử lý câu hỏi<br/>(trích số hiệu VB nếu có)"]
-    P --> D1 & D2
-    D1 & D2 --> F["Hybrid fusion (RRF)<br/>+ lọc/ưu tiên theo số hiệu"]
-    F --> R["Reranker cross-encoder<br/>top-50 → top-k"]
-    R --> G["Ghép ngữ cảnh có trích dẫn<br/>(tên VB + Điều)"]
-    G --> L["LLM instruct < 4B<br/>prompt theo văn phong 'Căn cứ…'"]
-    L --> O["Câu trả lời"]
+    subgraph Offline["1. Pha lập chỉ mục (Offline Indexing — chỉ 16.439 văn bản)"]
+        A["16.439 file .txt<br/>(Kho văn bản export_1)"] --> B["Làm sạch + trích metadata<br/>(số hiệu, loại VB, tiêu đề)"]
+        B --> C["Chunk theo cấu trúc<br/>Chương / Điều / Khoản"]
+        C -- "lưu vector vào" --> D1[("Dense Index<br/>(FAISS)")]
+        C -- "lưu từ khoá vào" --> D2[("Sparse Index<br/>(BM25 + pyvi)")]
+    end
+
+    subgraph Online["2. Pha truy vấn (Online Querying — với từng câu hỏi)"]
+        Q["Câu hỏi của người dùng<br/>(hoặc câu hỏi đánh giá từ RES)"] --> P["Tiền xử lý câu hỏi<br/>(embed câu hỏi + tách từ + trích số hiệu VB)"]
+        P -- "truy vấn top-N" --> D1 & D2
+        D1 & D2 -- "danh sách chunk ứng viên" --> F["Hybrid fusion (RRF)<br/>+ ưu tiên theo số hiệu VB"]
+        F --> R["Reranker cross-encoder<br/>top-50 → top-k"]
+        R --> G["Ghép ngữ cảnh có trích dẫn<br/>(Số hiệu VB + Điều)"]
+        G --> L["LLM instruct < 4B<br/>prompt văn phong 'Căn cứ…'"]
+        L --> O["Câu trả lời"]
+    end
 ```
 
 ### Lựa chọn thành phần (ứng viên để thử nghiệm)

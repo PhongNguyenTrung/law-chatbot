@@ -2,9 +2,11 @@
 
 Hệ thống hỏi đáp pháp luật tiếng Việt dựa trên **Retrieval-Augmented Generation (RAG)**, cải tiến từ hệ thống baseline của bài tập [RAG-assignment](RAG-assignment/RAG_Assignment.pdf).
 
-> 📋 **Theo dõi dự án ngay trong repo:**
+> 📋 **Theo dõi dự án & Tài liệu học tập ngay trong repo ([`docs/`](docs/README.md)):**
 > - [**`docs/PLAN.md`**](docs/PLAN.md) — Kế hoạch tổng thể, kiến trúc hệ thống, thiết kế thực nghiệm (E0–E9) và lịch trình.
 > - [**`docs/PROGRESS.md`**](docs/PROGRESS.md) — Checklist tiến độ từng giai đoạn và bảng ghi kết quả thực nghiệm (Ablation Log).
+> - [**`docs/adr/`**](docs/adr/README.md) — Hồ sơ Quyết định Kiến trúc theo chuẩn Michael Nygard (`ADR-0001` → `ADR-0004`).
+> - [**`docs/knowledge/rag-foundations.md`**](docs/knowledge/rag-foundations.md) — Cẩm nang lý thuyết nền tảng (Sparse BM25, Dense FAISS, RRF, Bi-Encoder vs. Cross-Encoder Reranker).
 > - [**`AGENTS.md`**](AGENTS.md) — Quy chuẩn tái lập nghiên cứu và quy tắc cập nhật tiến độ.
 
 ## Cấu trúc thư mục
