@@ -2,7 +2,7 @@
 
 Supports:
 1. Retrieval-only evaluation (`mode="retrieval"`): fast, no LLM required, scores
-   `Hit@1, Hit@5, Hit@10, MRR@10` on `covered` (79 questions) or `dev` (100 questions).
+   `Hit@1, Hit@5, Hit@10, MRR@10` on `covered` (69 tuning questions) or `dev` (100 questions).
 2. Full End-to-End RAG evaluation (`mode="e2e"`): runs retrieval + LLM generation,
    checkpoints each row to `<results_dir>/<exp_id>_<split>_predictions.csv` so an
    interrupted Colab session resumes seamlessly, and computes the 5 Baseline metrics

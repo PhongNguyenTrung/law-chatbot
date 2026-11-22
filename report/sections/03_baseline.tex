@@ -1,44 +1,41 @@
-\section{Hệ thống Baseline và Phân tích Điểm yếu}
+\section{Hệ thống Baseline}
 \label{sec:baseline}
 
-Mục này mô tả kiến trúc hệ thống Baseline được cung cấp trong đề bài (\texttt{Baseline.ipynb}), định nghĩa chính xác 5 độ đo đánh giá câu trả lời cùng các độ đo truy hồi bổ sung, và phân tích có hệ thống các điểm yếu kỹ thuật của Baseline làm cơ sở cho các cải tiến ở Mục~\ref{sec:method}.
+Mục này mô tả hệ thống Baseline được cung cấp trong \texttt{Baseline.ipynb}, định nghĩa 5 độ đo đánh giá câu trả lời cùng các độ đo truy hồi, và phân tích 6 điểm yếu kỹ thuật của Baseline.
 
 \subsection{Mô tả kiến trúc Baseline}
 
-Hệ thống Baseline thực hiện quy trình RAG đơn giản gồm ba bước:
+Hệ thống Baseline gồm ba bước tuần tự:
 \begin{enumerate}
-    \item \textbf{Tiền xử lý và chia đoạn (Chunking):} Mỗi tệp văn bản \texttt{.txt} trong \texttt{export\_1} được đọc toàn bộ, thay thế ký tự xuống dòng \texttt{\textbackslash n} bằng khoảng trắng, chuyển toàn bộ về chữ thường (\texttt{lower()}) và cắt khoảng trắng hai đầu. Sau đó, bộ chia \texttt{RecursiveCharacterTextSplitter} tách văn bản thành các đoạn có độ dài tối đa \texttt{chunk\_size = 2000} ký tự với độ chồng lấp \texttt{chunk\_overlap = 50} ký tự, tạo ra tổng cộng \textbf{176.506 đoạn văn bản} (chunks) và không lưu bất kỳ siêu dữ liệu (metadata) nào.
-    \item \textbf{Biểu diễn vector và Truy hồi (Dense Retrieval):} Các đoạn văn bản được mã hoá thành vector 768 chiều bằng mô hình \texttt{keepitreal/vietnamese-sbert} và lưu vào cơ sở dữ liệu vector cục bộ \textbf{FAISS} (\texttt{IndexFlatL2}). Khi nhận câu hỏi \(q\), hệ thống truy hồi \(k = 5\) đoạn có khoảng cách Euclid gần nhất với vector câu hỏi.
-    \item \textbf{Sinh câu trả lời (Generation):} Năm đoạn văn bản truy hồi được nối lại bằng dấu xuống dòng và đưa vào prompt yêu cầu \emph{``Trả lời ngắn gọn và chính xác nhất có thể''}. Mô hình ngôn ngữ nền tảng (base model) \texttt{Qwen/Qwen1.5-1.8B} sinh tối đa \texttt{max\_new\_tokens = 256} token với \texttt{temperature = 0}.
+    \item \textbf{Chia đoạn văn bản.} Mỗi tệp \texttt{.txt} trong \texttt{export\_1} được đọc toàn bộ, thay ký tự xuống dòng \texttt{\textbackslash n} bằng khoảng trắng, chuyển về chữ thường (\texttt{lower()}) và cắt khoảng trắng hai đầu. Bộ chia \texttt{RecursiveCharacterTextSplitter} cắt văn bản thành các đoạn dài tối đa \texttt{chunk\_size = 2000} ký tự với độ chồng lấp \texttt{chunk\_overlap = 50} ký tự, tạo ra 176.506 \emph{chunk} và không lưu siêu dữ liệu (\texttt{metadata = \{\}}).
+    \item \textbf{Biểu diễn vector và truy hồi.} Mỗi \emph{chunk} được mã hoá thành vector 768 chiều bằng mô hình \texttt{keepitreal/vietnamese-sbert} và lưu vào chỉ mục \textbf{FAISS} (\texttt{IndexFlatL2}). Khi nhận câu hỏi \(q\), hệ thống truy hồi \(k = 5\) đoạn có khoảng cách Euclid nhỏ nhất so với vector câu hỏi.
+    \item \textbf{Sinh câu trả lời.} Năm đoạn văn bản truy hồi được nối bằng dấu xuống dòng và đưa vào \emph{prompt} yêu cầu ``Trả lời ngắn gọn và chính xác nhất có thể''. Mô hình \texttt{Qwen/Qwen1.5-1.8B} sinh tối đa \texttt{max\_new\_tokens = 256} token với \texttt{temperature = 0}.
 \end{enumerate}
 
-\subsection{Hệ thống độ đo đánh giá}
+\subsection{Độ đo đánh giá}
 
-\subsubsection{Năm độ đo chất lượng câu trả lời (giữ nguyên từ Baseline)}
-Gọi \(\hat{y}\) là câu trả lời do hệ thống sinh ra và \(y\) là đáp án chuẩn trong \texttt{RES}. Trước khi tính các độ đo từ vựng, văn bản được chuẩn hoá qua hàm \texttt{normalize\_text}: chuyển về chữ thường, xoá dấu câu (\texttt{[\^{}\textbackslash w\textbackslash s]}) và gộp khoảng trắng, thu được dãy từ \(W_{\hat{y}} = (\hat{w}_1, \dots, \hat{w}_m)\) và \(W_y = (w_1, \dots, w_n)\).
+\subsubsection{Độ đo chất lượng câu trả lời}
+Gọi \(\hat{y}\) là câu trả lời do hệ thống sinh ra và \(y\) là đáp án chuẩn trong \texttt{RES}. Trước khi tính bốn độ đo từ vựng, văn bản được chuẩn hoá qua hàm \texttt{normalize\_text}: chuyển về chữ thường, xoá dấu câu (\texttt{[\^{}\textbackslash w\textbackslash s]}) và gộp khoảng trắng, thu được hai dãy từ \(W_{\hat{y}} = (\hat{w}_1, \dots, \hat{w}_m)\) và \(W_y = (w_1, \dots, w_n)\).
 
 \begin{itemize}
-    \item \textbf{Cosine Similarity~\cite{manning2008ir}:} Đo độ tương đồng ngữ nghĩa giữa vector nhúng \(\mathbf{v}_{\hat{y}}\) và \(\mathbf{v}_y\). Để đảm bảo tính công bằng tuyệt đối khi so sánh các hệ thống sử dụng bộ truy hồi khác nhau, chúng tôi \textbf{cố định mô hình \texttt{keepitreal/vietnamese-sbert}} làm mô hình chấm điểm Cosine cho toàn bộ các thí nghiệm:
+    \item \textbf{Cosine Similarity~\cite{manning2008ir}.} Tích vô hướng chuẩn hoá giữa vector nhúng \(\mathbf{v}_{\hat{y}}\) và \(\mathbf{v}_y\). Để việc so sánh giữa các thí nghiệm công bằng khi thay đổi bộ truy hồi, chúng tôi cố định mô hình \texttt{keepitreal/vietnamese-sbert} khi tính độ đo này cho mọi thí nghiệm:
     \begin{equation}
         \text{CosineSim}(\hat{y}, y) = \frac{\mathbf{v}_{\hat{y}} \cdot \mathbf{v}_y}{\|\mathbf{v}_{\hat{y}}\|_2 \, \|\mathbf{v}_y\|_2}.
     \end{equation}
-    \item \textbf{Jaccard Similarity:} Tỉ số giao trên hợp của hai tập từ duy nhất \(S_{\hat{y}} = \text{set}(W_{\hat{y}})\) và \(S_y = \text{set}(W_y)\):
+    \item \textbf{Jaccard Similarity.} Tỉ số giao trên hợp của hai tập từ \(S_{\hat{y}} = \text{set}(W_{\hat{y}})\) và \(S_y = \text{set}(W_y)\):
     \begin{equation}
         \text{Jaccard}(\hat{y}, y) = \frac{|S_{\hat{y}} \cap S_y|}{|S_{\hat{y}} \cup S_y|}.
     \end{equation}
-    \item \textbf{Token Overlap (Recall mức từ đa tập):} Tỉ lệ số từ (tính cả tần suất lặp theo multiset/Counter) của đáp án chuẩn xuất hiện trong câu trả lời sinh ra:
+    \item \textbf{Token Overlap.} Tỉ lệ số từ của đáp án chuẩn (tính cả số lần lặp theo đa tập) xuất hiện trong câu trả lời sinh ra:
     \begin{equation}
         \text{TokenOverlap}(\hat{y}, y) = \frac{\sum_{w} \min\big(c(w, W_{\hat{y}}),\, c(w, W_y)\big)}{|W_y|}.
     \end{equation}
-    \item \textbf{BLEU đơn giản hoá (Unigram BLEU kèm Brevity Penalty)~\cite{papineni2002bleu}:}
+    \item \textbf{BLEU đơn giản hoá~\cite{papineni2002bleu}.} Độ chính xác unigram nhân với hệ số phạt độ dài \(\text{BP}\):
     \begin{equation}
-        \text{BLEU}(\hat{y}, y) = \text{BP} \cdot \frac{\sum_{w} \min\big(c(w, W_{\hat{y}}),\, c(w, W_y)\big)}{|W_{\hat{y}}|}, \quad
-        \text{BP} = \begin{cases}
-            1 & \text{nếu } |W_{\hat{y}}| \ge |W_y|, \\
-            \exp\!\big(1 - |W_y| / |W_{\hat{y}}|\big) & \text{nếu } |W_{\hat{y}}| < |W_y|.
-        \end{cases}
+        \text{BLEU}(\hat{y}, y) = \text{BP} \cdot \frac{\sum_{w} \min\big(c(w, W_{\hat{y}}),\, c(w, W_y)\big)}{|W_{\hat{y}}|},
     \end{equation}
-    \item \textbf{ROUGE-L ($F_1$ trên dãy con chung dài nhất -- LCS)~\cite{lin2004rouge}:}
+    trong đó \(\text{BP} = 1\) nếu \(|W_{\hat{y}}| \ge |W_y|\) và \(\text{BP} = \exp(1 - |W_y| / |W_{\hat{y}}|)\) nếu \(|W_{\hat{y}}| < |W_y|\).
+    \item \textbf{ROUGE-L~\cite{lin2004rouge}.} Điểm \(F_1\) dựa trên độ dài dãy con chung dài nhất \(\text{LCS}(W_{\hat{y}}, W_y)\):
     \begin{equation}
         P_{\text{LCS}} = \frac{\text{LCS}(W_{\hat{y}}, W_y)}{|W_{\hat{y}}|}, \quad
         R_{\text{LCS}} = \frac{\text{LCS}(W_{\hat{y}}, W_y)}{|W_y|}, \quad
@@ -46,22 +43,22 @@ Gọi \(\hat{y}\) là câu trả lời do hệ thống sinh ra và \(y\) là đ�
     \end{equation}
 \end{itemize}
 
-\subsubsection{Độ đo đánh giá riêng tầng Truy hồi (\(\text{Hit@}k, \text{MRR@}k\))}
-Để đánh giá độc lập tầng truy hồi mà không tốn chi phí suy luận LLM, mỗi đoạn văn bản khi chia chunk được gắn siêu dữ liệu \texttt{doc\_id} (số hiệu văn bản chuẩn hoá). Với câu hỏi có tập văn bản đích \(T_q \neq \emptyset\) và danh sách văn bản duy nhất truy hồi được theo thứ tự hạng \(R_q = (d_1, d_2, \dots, d_k)\):
+\subsubsection{Độ đo tầng truy hồi}
+Để chấm riêng tầng truy hồi mà không cần chạy LLM, mỗi \emph{chunk} được gắn siêu dữ liệu \texttt{doc\_id} (số hiệu văn bản chuẩn hoá). Với câu hỏi có tập văn bản đích \(T_q \neq \emptyset\) và danh sách văn bản duy nhất truy hồi được theo thứ tự hạng \(R_q = (d_1, d_2, \dots, d_k)\):
 \begin{equation}
-    \text{Hit@}k(q) = \mathbb{I}\!\left(\{d_1, \dots, d_k\} \cap T_q \neq \emptyset\right), \qquad
-    \text{MRR@}k(q) = \max_{1 \le r \le k,\, d_r \in T_q} \frac{1}{r} \;\; (\text{bằng } 0 \text{ nếu không trúng}).
+    \text{Hit@}k(q) = \mathbb{I}\!\left(\{d_1, \dots, d_k\} \cap T_q \neq \emptyset\right), \quad
+    \text{MRR@}k(q) = \max_{1 \le r \le k,\, d_r \in T_q} \frac{1}{r}.
 \end{equation}
 
-\subsection{Phân tích 6 điểm yếu cốt lõi của Baseline}
+\subsection{Điểm yếu của Baseline}
 
-Qua kiểm tra mã nguồn \texttt{Baseline.ipynb} kết hợp với kết quả EDA ở Mục~\ref{sec:data}, chúng tôi xác định 6 nguyên nhân làm giảm nghiêm trọng hiệu năng của Baseline:
+Từ mã nguồn \texttt{Baseline.ipynb} và số liệu ở Mục~\ref{sec:data}, chúng tôi xác định 6 điểm yếu cụ thể:
 
 \begin{enumerate}
-    \item \textbf{Mất cấu trúc phân cấp văn bản và mất hoàn toàn siêu dữ liệu nguồn:} Thao tác \texttt{content.replace("\textbackslash n", " ").lower()} xoá bỏ ranh giới dòng của các đề mục \emph{Chương / Điều / Khoản} và chữ viết hoa của số hiệu văn bản. Đồng thời, Baseline gọi \texttt{FAISS.from\_texts} mà không truyền \texttt{metadatas}, khiến \texttt{record.metadata = \{\}} — LLM không thể biết đoạn văn bản đang đọc thuộc Thông tư, Nghị định hay Quyết định nào để trích dẫn câu mở đầu \emph{``Căn cứ tại Điều... Văn bản...''}.
-    \item \textbf{Hiện tượng cắt cụt ngữ nghĩa (Silent Truncation) khi mã hoá vector:} Mô hình \texttt{keepitreal/vietnamese-sbert} dựa trên kiến trúc PhoBERT có chiều dài chuỗi tối đa chỉ \textbf{256 subword tokens} (\(\approx 160\)--\(180\) từ tiếng Việt). Trong khi đó, mỗi chunk của Baseline dài \textbf{2.000 ký tự} (\(\approx 420\)--\(450\) từ). Hệ quả là \textbf{hơn 60\% nội dung phía sau của mỗi chunk bị bộ tokenizer cắt bỏ hoàn toàn} trước khi đưa vào mạng biến đổi để tính vector nhúng.
-    \item \textbf{Chỉ dùng Dense Search, thiếu khớp từ khoá chính xác cho số hiệu và thuật ngữ pháp lý:} Nhiều câu hỏi nêu trực tiếp số hiệu (ví dụ \texttt{50/2024/TT-NHNN}, \texttt{6150/TB-BLĐTBXH}) hoặc thuật ngữ chuyên ngành (\emph{Soft OTP}, \emph{Straight Through Processing}). Mô hình dense bi-encoder nén toàn bộ câu vào một vector duy nhất nên rất yếu khi khớp chính xác chuỗi ký hiệu số -- chữ viết tắt so với BM25 hoặc truy hồi lai (Hybrid Search).
-    \item \textbf{Lỗi nhân đôi thời gian nhúng vector khi tạo FAISS index:} Trong vòng lặp tạo index của \texttt{Baseline.ipynb}, mã nguồn gọi \texttt{batch\_embeddings = embeddings.embed\_documents(...)} rồi lại truyền văn bản thô vào \texttt{FAISS.from\_texts(..., embeddings)} và \texttt{vectorstore.add\_texts(..., embedding=batch\_embeddings)} (tham số không tồn tại trong API nên bị bỏ qua và LangChain tự gọi \texttt{embed\_documents} lần thứ hai). Do đó mỗi batch bị tính vector \textbf{2 lần}, làm thời gian tạo index kéo dài tới 1 giờ 44 phút trên Colab GPU.
-    \item \textbf{Sử dụng Base LLM không qua tinh chỉnh chỉ dẫn (Non-Instruct) và lỗi rò rỉ Prompt vào câu trả lời:} \texttt{Qwen/Qwen1.5-1.8B} là mô hình tiền huấn luyện (base model) chỉ có khả năng viết tiếp văn bản chứ chưa được căn chỉnh để trả lời câu hỏi theo chỉ dẫn. Nghiêm trọng hơn, \texttt{HuggingFacePipeline.from\_model\_id(..., task="text-generation")} mặc định có \texttt{return\_full\_text = True}, nghĩa là chuỗi trả về \texttt{generated\_text} \textbf{chứa lại toàn bộ phần Prompt + 5 đoạn ngữ cảnh dài ~10.000 ký tự} ở phía trước phần văn bản mới sinh. Việc đem toàn bộ chuỗi ~2.000 từ này đi so với đáp án chuẩn làm nhiễu hoàn toàn các độ đo Precision (BLEU, Jaccard, ROUGE-L). Để minh bạch trong thực nghiệm, ở Mục~\ref{sec:exp} chúng tôi báo cáo cả hai phiên bản: \textbf{E0} (giữ nguyên hành vi gốc của Baseline) và \textbf{E0b} (cùng mô hình nhưng bật \texttt{return\_new\_tokens\_only = True}).
-    \item \textbf{Xung đột giữa độ dài sinh (\texttt{max\_new\_tokens = 256}) và phân bố độ dài đáp án chuẩn:} Như đã chứng minh ở Hình~\ref{fig:eda_lengths}b, đáp án chuẩn trong RES có độ dài trung bình 351 từ (78,91\% dài trên 200 từ). Khi giới hạn ở 256 subword tokens (\(\approx 170\) từ) và yêu cầu \emph{``Trả lời ngắn gọn''}, hệ số phạt độ dài \(\text{BP} = \exp(1 - |W_y|/|W_{\hat{y}}|)\) của BLEU giảm mạnh theo hàm mũ.
+    \item \textbf{Xoá cấu trúc văn bản và bỏ siêu dữ liệu nguồn.} Thao tác thay \texttt{\textbackslash n} bằng khoảng trắng và chuyển chữ thường làm mất ranh giới dòng của Chương, Điều, Khoản cùng chữ viết hoa của số hiệu văn bản. Baseline cũng gọi hàm \texttt{FAISS.from\_texts} mà không truyền \texttt{metadatas}, nên các đoạn ở giữa văn bản không còn thông tin cho biết chúng thuộc Thông tư, Nghị định hay Quyết định nào.
+    \item \textbf{Cắt cụt đoạn văn khi tạo \emph{embedding}.} Mô hình \texttt{keepitreal/vietnamese-sbert} (dựa trên PhoBERT) chỉ nhận tối đa 256 token subword, khoảng 160 đến 180 từ tiếng Việt. Mỗi \emph{chunk} của Baseline dài 2.000 ký tự, khoảng 400 đến 450 từ, nên hơn một nửa nội dung phía cuối mỗi \emph{chunk} bị bộ tách từ cắt bỏ trước khi tính vector.
+    \item \textbf{Chỉ dùng tìm kiếm vector, thiếu khớp từ khoá cho số hiệu văn bản.} Nhiều câu hỏi nêu trực tiếp số hiệu như \texttt{50/2024/TT-NHNN} hay \texttt{6150/TB-BLĐTBXH}, hoặc thuật ngữ như \emph{Soft OTP}. Tìm kiếm vector đơn lẻ nén cả câu vào một vector 768 chiều nên khớp chuỗi ký hiệu số kém hơn BM25.
+    \item \textbf{Tính \emph{embedding} hai lần cho mỗi lô dữ liệu khi lập chỉ mục.} Trong vòng lặp tạo FAISS index của \texttt{Baseline.ipynb}, mã nguồn gọi \texttt{embed\_documents(batch)} rồi lại truyền văn bản thô vào \texttt{FAISS.from\_texts} và \texttt{vectorstore.add\_texts} với tham số \texttt{embedding=batch\_embeddings}. Tham số này không đúng tên trong hàm \texttt{add\_texts}, nên LangChain tự gọi \texttt{embed\_documents} lần thứ hai. Việc tính lặp này làm thời gian lập chỉ mục trên Colab kéo dài tới 1 giờ 44 phút.
+    \item \textbf{Dùng mô hình sinh dạng base và để lẫn \emph{prompt} vào câu trả lời.} Mô hình \texttt{Qwen/Qwen1.5-1.8B} là bản tiền huấn luyện chưa qua tinh chỉnh theo chỉ dẫn. Ngoài ra, \texttt{HuggingFacePipeline.from\_model\_id} với tác vụ \texttt{text-generation} mặc định đặt \texttt{return\_full\_text = True}, nên chuỗi đầu ra chứa lại toàn bộ \emph{prompt} và 5 đoạn ngữ cảnh dài khoảng 10.000 ký tự ở phía trước câu trả lời mới sinh. Khi đem cả chuỗi này so với đáp án chuẩn, các độ đo có thành phần độ chính xác từ vựng như BLEU, Jaccard và ROUGE-L bị kéo giảm mạnh. Ở Mục~\ref{sec:exp}, chúng tôi báo cáo cả hai cấu hình: \textbf{E0} giữ nguyên hành vi gốc và \textbf{E0b} bật \texttt{return\_new\_tokens\_only = True} để chỉ lấy phần token mới sinh.
+    \item \textbf{Giới hạn độ dài sinh ngắn hơn đáp án chuẩn.} Trên 2.545 câu không thuộc tập \texttt{test}, đáp án chuẩn dài trung bình 351,0 từ và 79,33\% dài hơn 200 từ (Mục~\ref{sec:data}). Giới hạn \texttt{max\_new\_tokens = 256} (khoảng 170 đến 190 từ) cùng yêu cầu ``Trả lời ngắn gọn'' trong \emph{prompt} khiến câu trả lời của Baseline luôn ngắn hơn đáp án chuẩn và chịu hệ số phạt độ dài \(\text{BP} = \exp(1 - |W_y|/|W_{\hat{y}}|)\) trong BLEU.
 \end{enumerate}

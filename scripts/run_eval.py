@@ -1,7 +1,7 @@
 """Run retrieval-only or full End-to-End evaluation for an experiment YAML config.
 
 Usage:
-    # Retrieval-only evaluation on covered (79 questions) and dev (100 questions):
+    # Retrieval-only evaluation on covered (69 tuning questions) and dev (100 questions):
     python scripts/run_eval.py --config configs/e0_baseline.yaml --mode retrieval --split covered
 
     # Full E2E RAG evaluation on dev (100 questions):
@@ -25,7 +25,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=str, default="configs/e0_baseline.yaml")
     ap.add_argument("--mode", choices=["retrieval", "e2e"], default="e2e")
-    ap.add_argument("--split", choices=["dev", "test", "covered"], default="dev")
+    ap.add_argument("--split", choices=["dev", "test", "covered", "covered_test"], default="dev")
     args = ap.parse_args()
 
     cfg = load_experiment_config(args.config)

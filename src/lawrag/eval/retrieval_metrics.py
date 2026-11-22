@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from lawrag.data.corpus import normalize_doc_id
+from lawrag.data.labels import normalize_doc_id
 
 
 def unique_ranked_doc_ids(doc_ids: Iterable[str]) -> list[str]:
