@@ -15,3 +15,22 @@ Khi thực hiện bất kỳ thay đổi nào trong repository này, Agent cần
 3. **Kiểm chứng & Git**:
    - Chạy `.venv/bin/pytest` trước khi commit.
    - Không bao giờ commit dữ liệu thô (`data/`), index/model (`artifacts/`), môi trường ảo (`.venv/`) hay khoá bí mật (`.env`).
+
+4. **Văn phong báo cáo (`report/`)**:
+   Báo cáo phải đọc như một người viết, không như văn bản do AI sinh ra. Áp dụng cho mọi file `.tex` trong `report/`; nên áp dụng cả cho `docs/`.
+
+   - **Thuật ngữ: chọn một ngôn ngữ, không viết kiểu "tiếng Việt (tiếng Anh)".**
+     - Thuật ngữ đã có từ tiếng Việt quen dùng thì viết tiếng Việt: *độ phủ*, *lệch phân bố*, *truy hồi*, *xếp hạng lại*, *tập phát triển*.
+     - Thuật ngữ mà giới làm NLP ở Việt Nam vẫn dùng nguyên tiếng Anh thì giữ tiếng Anh, in nghiêng ở lần đầu: *chunk*, *embedding*, *reranker*, *prompt*, BM25, Hit@k, MRR.
+     - Nếu cần đối chiếu tiếng Anh, ghi **một lần** ở lần xuất hiện đầu tiên (hoặc trong bảng thuật ngữ), không lặp lại ở tiêu đề mục, chú thích hình hay các lần sau.
+     - Ví dụ: ~~"Phân tích độ phủ (Corpus Coverage) và sự lệch phân bố (Distribution Shift)"~~ → "Độ phủ của kho văn bản và lệch phân bố"; ~~"Khám phá và hiểu dữ liệu (Exploratory Data Analysis)"~~ → "Khám phá dữ liệu".
+   - **Tránh dấu hiệu văn AI:**
+     - Không dùng câu mở đầu hay đánh giá sáo rỗng: "Một bước quan trọng thường bị bỏ qua…", "phát hiện đặc biệt quan trọng", "có ý nghĩa quyết định", "toàn diện", "đáng chú ý là", "không chỉ… mà còn…", "Tóm lại," ở cuối mỗi đoạn.
+     - Không dùng tính từ phóng đại khi số liệu đã đủ nói ("rất dài", "hoàn toàn", "cực kỳ"). Viết con số thay cho tính từ.
+     - Không in đậm tràn lan: mỗi mục tối đa vài chỗ in đậm, chỉ cho kết quả chính.
+     - Không liệt kê gượng ép cho đủ ba ý, không gạch đầu dòng khi một đoạn văn liền mạch đọc tốt hơn.
+     - Không lạm dụng dấu gạch ngang dài (—, --) để chêm ý; tách thành câu riêng.
+     - Không emoji, không hộp "Lưu ý/Quan trọng" kiểu Markdown.
+   - **Câu văn:** câu ngắn, mỗi câu một ý, ưu tiên chủ ngữ rõ ràng; xưng "chúng tôi" nhất quán. Nêu kết quả trước, giải thích sau.
+   - **Số liệu:** mọi con số phải truy được về script hoặc file kết quả (`scripts/*.py`, `data/processed/eda_summary.json`, `results/*.csv`). Dùng định dạng số tiếng Việt nhất quán: dấu phẩy thập phân, dấu chấm hàng nghìn (`2,73%`, `16.439`).
+   - **Trước khi commit** một thay đổi trong `report/`: đọc lại đoạn vừa viết theo danh sách trên, và biên dịch thử (`cd report && tectonic -X compile main.tex --outdir build`) để chắc bảng/hình không tràn lề.
