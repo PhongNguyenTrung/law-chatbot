@@ -12,11 +12,13 @@ from lawrag.chunking.fixed_size import (
 from lawrag.eval.metrics import MetricEmbedder
 from lawrag.eval.retrieval_metrics import (
     score_retrieval_batch,
+    score_retrieval_chunks_single,
     score_retrieval_single,
     unique_ranked_doc_ids,
 )
 from lawrag.eval.runner import evaluate_e2e, evaluate_retrieval
 from lawrag.generation.prompts import format_baseline_prompt, format_legal_prompt
+from lawrag.index.dense_faiss import index_dir_for_config
 
 
 def test_unique_ranked_doc_ids_deduplicates_preserving_rank():
@@ -122,3 +124,43 @@ def test_runner_checkpoint_and_resume(tmp_path: Path, monkeypatch):
     )
     assert calls["gen"] == 2
     assert e2e_sum2["ROUGE_L"] == pytest.approx(e2e_sum1["ROUGE_L"])
+
+
+def test_score_retrieval_chunks_rejects_same_number_wrong_year_or_province():
+    # 145/QĐ-TTG in corpus is from 2016, but QA text asks about 145/QĐ-TTg năm 2024 -> must NOT count as a hit
+    wrong_year_chunk = Chunk(
+        chunk_id=0, doc_id="145/QĐ-TTG", filename="145_QĐ-TTg.txt", text="Nội dung 2016", year=2016
+    )
+    scores = score_retrieval_chunks_single(
+        [wrong_year_chunk],
+        target_doc_ids=["145/QĐ-TTG"],
+        qa_text="Theo Quyết định 145/QĐ-TTg năm 2024 quy định",
+        ks=(1, 5),
+    )
+    assert scores["Hit@1"] == 0.0 and scores["Hit@5"] == 0.0
+
+    # Correct year -> counts as a hit
+    right_year_chunk = Chunk(
+        chunk_id=1, doc_id="145/QĐ-TTG", filename="145_QĐ-TTg.txt", text="Nội dung 2024", year=2024
+    )
+    scores_ok = score_retrieval_chunks_single(
+        [wrong_year_chunk, right_year_chunk],
+        target_doc_ids=["145/QĐ-TTG"],
+        qa_text="Theo Quyết định 145/QĐ-TTg năm 2024 quy định",
+        ks=(1, 5),
+    )
+    assert scores_ok["Hit@1"] == 0.0
+    assert scores_ok["Hit@5"] == 1.0
+    assert scores_ok["MRR@5"] == pytest.approx(0.5)
+
+
+def test_index_dir_for_config_includes_all_chunk_and_metric_flags(tmp_path: Path):
+    cfg1 = {
+        "chunking": {"method": "fixed_char", "chunk_size": 2000, "chunk_overlap": 50, "lowercase": True, "strip_newlines": True},
+        "retrieval": {"embedding_model": "keepitreal/vietnamese-sbert", "metric": "l2", "normalize_embeddings": False},
+    }
+    cfg2 = {
+        "chunking": {"method": "fixed_char", "chunk_size": 2000, "chunk_overlap": 50, "lowercase": True, "strip_newlines": False},
+        "retrieval": {"embedding_model": "keepitreal/vietnamese-sbert", "metric": "ip", "normalize_embeddings": True},
+    }
+    assert index_dir_for_config(cfg1, tmp_path) != index_dir_for_config(cfg2, tmp_path)

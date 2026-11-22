@@ -13,7 +13,9 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from lawrag.data.labels import normalize_doc_id
+from lawrag.chunking.fixed_size import Chunk
+from lawrag.data.corpus import CorpusDoc
+from lawrag.data.labels import match_citation, normalize_doc_id
 
 
 def unique_ranked_doc_ids(doc_ids: Iterable[str]) -> list[str]:
@@ -28,6 +30,82 @@ def unique_ranked_doc_ids(doc_ids: Iterable[str]) -> list[str]:
             seen.add(nd)
             ordered.append(nd)
     return ordered
+
+
+def chunk_matches_targets(
+    chunk: Chunk,
+    target_doc_ids: set[str],
+    qa_text: str = "",
+    alias_ids: set[str] | None = None,
+) -> str | None:
+    """Return the matched target `doc_id` if `chunk` is a verified match for one of `target_doc_ids`, else None.
+
+    When `qa_text` and chunk metadata (`year` / `place`) are available, applies the same
+    issue-year and issuing-province verification as `lawrag.data.labels.match_citation` so that
+    a different document sharing a year-less or local `-UBND`/`-HĐND` number is never counted
+    as a hit.
+    """
+    nd = normalize_doc_id(chunk.doc_id)
+    if nd not in target_doc_ids:
+        return None
+    if not qa_text or (chunk.year is None and chunk.place is None):
+        return nd
+    doc = CorpusDoc(
+        filename=chunk.filename or f"{nd}.txt",
+        doc_id=nd,
+        header_id=nd,
+        year=chunk.year,
+        place=chunk.place,
+    )
+    from_alias = bool(alias_ids and nd in alias_ids)
+    return nd if match_citation(nd, qa_text, {nd: [doc]}, from_alias=from_alias) else None
+
+
+def score_retrieval_chunks_single(
+    retrieved_chunks: Iterable[Chunk],
+    target_doc_ids: Iterable[str],
+    qa_text: str = "",
+    alias_ids: Iterable[str] = (),
+    ks: tuple[int, ...] = (1, 5, 10),
+) -> dict[str, float]:
+    """Score retrieved `Chunk`s for one query, verifying issue year / province on each hit."""
+    targets = {normalize_doc_id(t) for t in target_doc_ids if t}
+    alias_set = {normalize_doc_id(a) for a in alias_ids if a}
+    # Deduplicate retrieved documents by (doc_id, filename) while preserving first-seen document rank.
+    # If any chunk from a document is a verified match for target `nd`, record `nd` at that rank.
+    seen_doc_keys: set[str] = set()
+    ranked_matched_targets: list[str | None] = []
+    for c in retrieved_chunks:
+        nd = normalize_doc_id(c.doc_id)
+        if not nd:
+            continue
+        matched = chunk_matches_targets(c, targets, qa_text=qa_text, alias_ids=alias_set)
+        # Key by matched target ID (or raw doc_id+filename for non-matching local/year-less docs)
+        key = matched if matched else f"{nd}::{c.filename}"
+        if key not in seen_doc_keys:
+            seen_doc_keys.add(key)
+            ranked_matched_targets.append(matched)
+
+    out: dict[str, float] = {}
+    if not targets:
+        for k in ks:
+            out[f"Hit@{k}"] = 0.0
+            out[f"Recall@{k}"] = 0.0
+            out[f"MRR@{k}"] = 0.0
+        return out
+
+    for k in ks:
+        topk = ranked_matched_targets[:k]
+        hits = [m for m in topk if m is not None]
+        out[f"Hit@{k}"] = 1.0 if hits else 0.0
+        out[f"Recall@{k}"] = len(set(hits)) / len(targets)
+        rr = 0.0
+        for rank_idx, m in enumerate(topk, start=1):
+            if m is not None:
+                rr = 1.0 / rank_idx
+                break
+        out[f"MRR@{k}"] = rr
+    return out
 
 
 def score_retrieval_single(

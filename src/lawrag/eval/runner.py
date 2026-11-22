@@ -26,7 +26,11 @@ from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import METRIC_EMBEDDING_MODEL, PROJECT_ROOT, get_paths
 from lawrag.data.res import load_split
 from lawrag.eval.metrics import METRIC_NAMES, MetricEmbedder, score_all
-from lawrag.eval.retrieval_metrics import score_retrieval_batch, score_retrieval_single
+from lawrag.eval.retrieval_metrics import (
+    score_retrieval_batch,
+    score_retrieval_chunks_single,
+    score_retrieval_single,
+)
 from lawrag.seed import seed_everything
 
 
@@ -58,14 +62,37 @@ def evaluate_retrieval(
 
     retrieved_doc_lists: list[list[str]] = []
     target_doc_lists: list[list[str]] = df["all_doc_ids"].tolist()
+    alias_lists: list[list[str]] = df["alias_doc_ids"].tolist() if "alias_doc_ids" in df.columns else [[] for _ in range(len(df))]
+    per_query: list[dict[str, float]] = []
 
     t0 = time.time()
-    for q in tqdm(df["question"], desc=f"Retrieval [{exp_id} | {split_name}]"):
+    for _, row in tqdm(df.iterrows(), total=len(df), desc=f"Retrieval [{exp_id} | {split_name}]"):
+        q = str(row["question"])
+        a = str(row.get("answer", ""))
+        targets = row["all_doc_ids"]
+        aliases = row["alias_doc_ids"] if "alias_doc_ids" in df.columns else []
         hits = retrieve_fn(q, top_k)
-        retrieved_doc_lists.append([c.doc_id for c, _ in hits])
+        chunks = [c for c, _ in hits]
+        retrieved_doc_lists.append([c.doc_id for c in chunks])
+        per_query.append(
+            score_retrieval_chunks_single(
+                chunks,
+                targets,
+                qa_text=f"{q}\n{a}",
+                alias_ids=aliases,
+                ks=(1, 5, 10),
+            )
+        )
     elapsed = time.time() - t0
 
-    per_query, summary = score_retrieval_batch(retrieved_doc_lists, target_doc_lists, ks=(1, 5, 10))
+    labeled_rows = [row for row, t in zip(per_query, target_doc_lists) if any(t)]
+    if not labeled_rows:
+        summary = {k: 0.0 for k in (per_query[0].keys() if per_query else [])}
+    else:
+        keys = list(labeled_rows[0].keys())
+        summary = {k: float(sum(r[k] for r in labeled_rows) / len(labeled_rows)) for k in keys}
+    summary["n_queries"] = len(target_doc_lists)
+    summary["n_labeled"] = len(labeled_rows)
     summary["experiment_id"] = exp_id
     summary["split"] = split_name
     summary["elapsed_sec"] = round(elapsed, 2)
@@ -123,6 +150,7 @@ def evaluate_e2e(
         if qid in done_map:
             pred = done_map[qid]["prediction"]
             ret_ids = [x for x in done_map[qid]["retrieved_doc_ids"].split("|") if x]
+            ret_scores = score_retrieval_single(ret_ids, targets, ks=(1, 5))
         else:
             hits = retrieve_fn(q, top_k)
             chunks = [c for c, _ in hits]
@@ -136,8 +164,10 @@ def evaluate_e2e(
                     for k, v in sorted(done_map.items())
                 ]
             ).to_csv(pred_csv, index=False)
-
-        ret_scores = score_retrieval_single(ret_ids, targets, ks=(1, 5))
+            aliases = row["alias_doc_ids"] if "alias_doc_ids" in df.columns else []
+            ret_scores = score_retrieval_chunks_single(
+                chunks, targets, qa_text=f"{q}\n{gt}", alias_ids=aliases, ks=(1, 5)
+            )
         rows_cache.append(
             {
                 "qid": qid,

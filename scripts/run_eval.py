@@ -16,9 +16,8 @@ import json
 from lawrag.config import get_paths
 from lawrag.eval.runner import evaluate_e2e, evaluate_retrieval, load_experiment_config
 from lawrag.generation.llm import HuggingFaceGenerator
-from lawrag.index.dense_faiss import DenseFaissIndex
+from lawrag.index.dense_faiss import DenseFaissIndex, index_dir_for_config
 from lawrag.seed import seed_everything
-from scripts.build_index import index_dir_for_config
 
 
 def main() -> None:
@@ -26,7 +25,13 @@ def main() -> None:
     ap.add_argument("--config", type=str, default="configs/e0_baseline.yaml")
     ap.add_argument("--mode", choices=["retrieval", "e2e"], default="e2e")
     ap.add_argument("--split", choices=["dev", "test", "covered", "covered_test"], default="dev")
+    ap.add_argument("--allow-test", action="store_true", help="Required safety flag to evaluate on frozen test/covered_test splits")
     args = ap.parse_args()
+
+    if args.split in ("test", "covered_test") and not args.allow_test:
+        raise SystemExit(
+            f"Refusing to run on frozen split '{args.split}' without --allow-test (AGENTS.md Rule 2)."
+        )
 
     cfg = load_experiment_config(args.config)
     exp_id = cfg["experiment_id"]
@@ -42,12 +47,14 @@ def main() -> None:
     print(f"Loading FAISS index from {idx_dir}...")
     faiss_idx = DenseFaissIndex.load(idx_dir)
     top_k = int(cfg["retrieval"].get("top_k", 5))
+    # Baseline.ipynb calls vectorstore.similarity_search(question, k=5) with the raw question (NOT lowercased)
+    lower_query = bool(cfg["retrieval"].get("lowercase_query", False))
 
     if args.mode == "retrieval":
         summary = evaluate_retrieval(
             exp_id=exp_id,
             split_name=args.split,
-            retrieve_fn=lambda q, k: faiss_idx.search(q.lower() if cfg["chunking"].get("lowercase", True) else q, top_k=k),
+            retrieve_fn=lambda q, k: faiss_idx.search(q.lower() if lower_query else q, top_k=k),
             top_k=max(top_k, 10),
             results_dir=paths.results,
             config_dict=cfg,
@@ -65,7 +72,7 @@ def main() -> None:
         summary = evaluate_e2e(
             exp_id=exp_id,
             split_name=args.split,
-            retrieve_fn=lambda q, k: faiss_idx.search(q.lower() if cfg["chunking"].get("lowercase", True) else q, top_k=k),
+            retrieve_fn=lambda q, k: faiss_idx.search(q.lower() if lower_query else q, top_k=k),
             generate_fn=llm.generate_one,
             top_k=top_k,
             results_dir=paths.results,

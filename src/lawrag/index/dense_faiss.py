@@ -12,11 +12,13 @@ Why this is 5-10x faster than `Baseline.ipynb`:
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 from lawrag.chunking.fixed_size import Chunk
+from lawrag.config import get_paths
 
 
 class DenseFaissIndex:
@@ -82,6 +84,9 @@ class DenseFaissIndex:
             shard_file = shard_dir / f"emb_{start:07d}_{end:07d}.npy" if shard_dir else None
             if shard_file and shard_file.exists():
                 vecs = np.load(shard_file)
+                if vecs.shape[0] != (end - start):
+                    vecs = self.encode_texts(texts[start:end], batch_size=batch_size, show_progress=show_progress)
+                    np.save(shard_file, vecs)
             else:
                 vecs = self.encode_texts(texts[start:end], batch_size=batch_size, show_progress=show_progress)
                 if shard_file:
@@ -161,3 +166,20 @@ class DenseFaissIndex:
                     chunks.append(Chunk(**json.loads(line)))
         obj.chunks = chunks
         return obj
+
+
+def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
+    """Deterministic artifact folder name for a given experiment config dict."""
+    adir = artifacts_dir or get_paths().ensure().artifacts
+    chk = cfg["chunking"]
+    ret = cfg["retrieval"]
+    emb_slug = ret["embedding_model"].replace("/", "__")
+    strip_nl = int(chk.get("strip_newlines", True))
+    lc = int(chk.get("lowercase", True))
+    metric = ret.get("metric", "l2")
+    norm_emb = int(ret.get("normalize_embeddings", False))
+    name = (
+        f"faiss_{chk['method']}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}"
+        f"_lc{lc}_sn{strip_nl}_{metric}_ne{norm_emb}_{emb_slug}"
+    )
+    return adir / name

@@ -12,17 +12,8 @@ from pathlib import Path
 from lawrag.chunking.fixed_size import build_baseline_chunks
 from lawrag.config import get_paths
 from lawrag.eval.runner import load_experiment_config
-from lawrag.index.dense_faiss import DenseFaissIndex
+from lawrag.index.dense_faiss import DenseFaissIndex, index_dir_for_config
 from lawrag.seed import seed_everything
-
-
-def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
-    adir = artifacts_dir or get_paths().ensure().artifacts
-    chk = cfg["chunking"]
-    ret = cfg["retrieval"]
-    emb_slug = ret["embedding_model"].replace("/", "__")
-    name = f"faiss_{chk['method']}_{chk['chunk_size']}_{chk['chunk_overlap']}_lc{int(chk.get('lowercase', True))}_{emb_slug}"
-    return adir / name
 
 
 def main() -> None:

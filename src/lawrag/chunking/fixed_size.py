@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-from lawrag.data.corpus import filename_to_doc_id
+from lawrag.data.corpus import filename_to_doc_id, read_corpus_doc
 
 
 @dataclass
@@ -26,6 +26,8 @@ class Chunk:
     filename: str
     text: str
     section: str = ""
+    year: int | None = None
+    place: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -132,11 +134,20 @@ def build_baseline_chunks(
     chunks: list[Chunk] = []
     cid = 0
     for fname in files:
-        nfc_name = unicodedata.normalize("NFC", fname)
-        doc_id = filename_to_doc_id(nfc_name)
-        raw = (cdir / fname).read_text(encoding="utf-8", errors="ignore")
+        fpath = cdir / fname
+        meta = read_corpus_doc(fpath)
+        raw = fpath.read_text(encoding="utf-8", errors="ignore")
         norm = normalize_baseline_doc(raw, lowercase=lowercase, strip_newlines=strip_newlines)
         for piece in split_text_recursive_char(norm, chunk_size=chunk_size, chunk_overlap=chunk_overlap):
-            chunks.append(Chunk(chunk_id=cid, doc_id=doc_id, filename=nfc_name, text=piece))
+            chunks.append(
+                Chunk(
+                    chunk_id=cid,
+                    doc_id=meta.doc_id,
+                    filename=meta.filename,
+                    text=piece,
+                    year=meta.year,
+                    place=meta.place,
+                )
+            )
             cid += 1
     return chunks

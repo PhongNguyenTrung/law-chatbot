@@ -14,7 +14,7 @@ from lawrag.generation.prompts import format_baseline_prompt, format_legal_promp
 
 
 class HuggingFaceGenerator:
-    """Lightweight Transformers generator (< 4B parameter models) withfp16/bf16 auto-detection."""
+    """Lightweight Transformers generator (< 4B parameter models) with fp16/bf16 auto-detection."""
 
     def __init__(
         self,
@@ -46,18 +46,21 @@ class HuggingFaceGenerator:
         if self._tokenizer.pad_token_id is None:
             self._tokenizer.pad_token = self._tokenizer.eos_token
 
-        if torch.cuda.is_available():
+        if self.device:
+            dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+            self._model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype=dtype).to(self.device)
+        elif torch.cuda.is_available():
             dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-            device_map = "auto"
+            self._model = AutoModelForCausalLM.from_pretrained(
+                self.model_id,
+                torch_dtype=dtype,
+                device_map="auto",
+            )
         else:
-            dtype = torch.float32
-            device_map = None
-
-        self._model = AutoModelForCausalLM.from_pretrained(
-            self.model_id,
-            torch_dtype=dtype,
-            device_map=device_map,
-        )
+            self._model = AutoModelForCausalLM.from_pretrained(
+                self.model_id,
+                torch_dtype=torch.float32,
+            )
         self._model.eval()
 
     def build_prompt_text(self, question: str, chunks: list[Chunk]) -> str:
