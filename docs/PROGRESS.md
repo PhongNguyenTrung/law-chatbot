@@ -19,10 +19,11 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Quy chuẩn dự án nghiên cứu ML (`docs/PLAN.md`, `docs/PROGRESS.md`, `AGENTS.md`, `configs/`, `seed.py`)
 
 ### Giai đoạn 1 — Khám phá dữ liệu (EDA - 1.0 điểm báo cáo) (21/11) ✅
-- [x] Thống kê kho văn bản (16.439 file): trung bình 4.188 từ (trung vị 2.578 từ, max 174.697 từ); 76,44% có cấu trúc "Điều" (87.578 Điều), 81,03% có Khoản; 96,80% bị ngắt dòng cứng giữa câu; 53,5% là Quyết định (QĐ).
+- [x] Thống kê kho văn bản (16.439 file): trung bình 4.188 từ (trung vị 2.578 từ, max 174.697 từ); 73,34% có tiêu đề "Điều X." (80.210 Điều), 81,03% có Khoản; 96,79% bị ngắt dòng cứng giữa cụm từ (quét toàn văn); 53,5% là Quyết định (QĐ).
 - [x] Thống kê bộ câu hỏi RES (2.745 cặp QA): câu hỏi trung bình 30,6 từ; đáp án rất dài (trung bình 350,9 từ, trung vị 308 từ, 78,91% > 200 từ); 92,24% trích dẫn Điều, 64,55% mở đầu bằng "Căn cứ/Theo...".
 - [x] Khôi phục nhãn văn bản cho 645/772 câu bị ghi "Không trích xuất được" (ánh xạ tên Luật Quốc hội sang số hiệu), nâng số câu có nhãn lên 2.618/2.745 (95,37%).
-- [x] Phân tích **Độ phủ (Corpus Coverage) & Lệch phân bố**: Phát hiện chỉ có **18 văn bản** (tương ứng **79 câu hỏi**, 2,88% RES) thực sự tồn tại trong 16.439 file `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`. Đã trích xuất tập `res_covered.csv` (79 câu) làm benchmark chuyên biệt cho Retrieval.
+- [x] Phân tích **Độ phủ (Corpus Coverage) & Lệch phân bố**: khớp số hiệu thô (tên file + trường "Số:") được 18 văn bản / 79 câu, nhưng 4 số hiệu là văn bản khác năm (`145/QĐ-TTg`, `177/TTg`, `282/QĐ-TTg`, `07/VBHN-VPQH`). Sau khi kiểm tra năm/địa phương ban hành (`match_citation`), chỉ còn **14 văn bản** (tương ứng **75 câu hỏi**, 2,73% RES) thực sự tồn tại trong `export_1`; phần lớn RES hỏi về Thông tư NHNN & Luật TCTD 2024–2025 chưa có trong `export_1`.
+- [x] Tập benchmark Retrieval không rò rỉ `test`: `res_covered.csv` (**69 câu**, đã loại câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng cùng `test`. Chỉ `scripts/make_splits.py` ghi các file split; `scripts/eda.py` chỉ đọc `dev`/`covered`.
 - [x] Xuất 3 biểu đồ PDF vào `report/figures/` và hoàn thành mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
 
 ### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (22/11) ⏳
@@ -55,7 +56,7 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 ---
 
-## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `covered` = 79 câu có văn bản trong kho & `dev` = 100 câu)
+## 2. Sổ nhật ký Thực nghiệm — Truy hồi (Retrieval Ablation trên `covered` = 69 câu có văn bản trong kho, không thuộc `test` & `dev` = 100 câu; `covered_test` = 6 câu chỉ chạy cùng `test` ở cuối)
 
 | Mã TN | Cấu hình (`configs/`) | Chunking | Retriever / Embedding | Reranker | Hit@1 | Hit@5 | Hit@10 | MRR@10 | Ghi chú |
 |---|---|---|---|---|---:|---:|---:|---:|---|

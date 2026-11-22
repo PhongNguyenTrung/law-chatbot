@@ -1,8 +1,11 @@
-"""Tests for corpus filename normalization, citation extraction, and alias resolution."""
+"""Tests for corpus filename normalization, citation extraction, alias resolution and citation matching."""
 
 from lawrag.data.corpus import (
+    CorpusDoc,
+    cited_years,
     extract_citations_from_text,
     filename_to_doc_id,
+    match_citation,
     normalize_doc_id,
 )
 
@@ -23,3 +26,36 @@ def test_extract_citations_from_text():
     cites = extract_citations_from_text(ans)
     assert "50/2024/TT-NHNN" in cites
     assert "45/2019/QH14" in cites
+
+
+def test_cited_years_forms():
+    assert cited_years("145/QĐ-TTG", "theo Quyết định 145/QĐ-TTg năm 2024 của Thủ tướng") == [2024]
+    assert cited_years("282/QĐ-TTG", "ban hành kèm Quyết định 282/QĐ-TTg/2018?") == [2018]
+    assert cited_years("595/QĐ-BHXH", "Quyết định 595/QĐ-BHXH ngày 14/4/2017") == [2017]
+    assert cited_years("595/QĐ-BHXH", "Quyết định 595/QĐ-BHXH quy định") == []
+
+
+def _doc(doc_id: str, year: int | None, place: str | None = None) -> CorpusDoc:
+    return CorpusDoc(filename=f"{doc_id}.txt", doc_id=doc_id, header_id=doc_id, year=year, place=place)
+
+
+def test_match_citation_rejects_same_number_other_year():
+    idx = {"145/QĐ-TTG": [_doc("145/QĐ-TTG", 2016)]}
+    assert match_citation("145/QĐ-TTG", "Quyết định 145/QĐ-TTg năm 2024", idx) == []
+    assert match_citation("145/QĐ-TTG", "Quyết định 145/QĐ-TTg năm 2016", idx)
+    # mentioned without any year -> cannot be verified
+    assert match_citation("145/QĐ-TTG", "Quyết định 145/QĐ-TTg quy định", idx) == []
+
+
+def test_match_citation_trusts_year_in_id_and_aliases():
+    idx = {"14/2022/TT-NHNN": [_doc("14/2022/TT-NHNN", 2022)], "14/VBHN-VPQH": [_doc("14/VBHN-VPQH", 2017)]}
+    assert match_citation("14/2022/TT-NHNN", "Thông tư 14/2022/TT-NHNN", idx)
+    # ID produced by NAMED_LAW_ALIASES, never written as a number in the text
+    assert match_citation("14/VBHN-VPQH", "Luật An toàn, vệ sinh lao động quy định", idx)
+
+
+def test_match_citation_local_issuer_needs_province():
+    idx = {"47/2024/QĐ-UBND": [_doc("47/2024/QĐ-UBND", 2024, "BẮC NINH"), _doc("47/2024/QĐ-UBND", 2024, "HÀ NAM")]}
+    hits = match_citation("47/2024/QĐ-UBND", "Quyết định 47/2024/QĐ-UBND của UBND tỉnh Hà Nam", idx)
+    assert [d.place for d in hits] == ["HÀ NAM"]
+    assert match_citation("47/2024/QĐ-UBND", "Quyết định 47/2024/QĐ-UBND", idx) == []

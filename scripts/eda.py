@@ -1,9 +1,12 @@
 """Phase 1 Exploratory Data Analysis (EDA) for `law-chatbot`.
 
 Scans the 16,439 legal documents in `export_1/` and the 2,745 QA pairs in `RES.xlsx`,
-computes corpus coverage and distribution shifts, writes a machine-readable summary
-to `data/processed/eda_summary.json`, generates 4 publication-quality PDF figures
-in `report/figures/`, and writes LaTeX tables into `report/tables/`.
+computes corpus coverage (raw number lookup vs. verified match, see
+`lawrag.data.corpus.match_citation`) and distribution shifts, writes a machine-readable
+summary to `data/processed/eda_summary.json` and generates 3 PDF figures in `report/figures/`.
+
+Read-only with respect to the evaluation splits: run `scripts/make_splits.py` first. The
+frozen `test` / `covered_test` splits are never loaded here (AGENTS.md rule 2).
 """
 
 from __future__ import annotations
@@ -22,11 +25,17 @@ import numpy as np
 import pandas as pd
 
 from lawrag.config import PROJECT_ROOT, get_paths
-from lawrag.data.corpus import build_corpus_doc_index, filename_to_doc_id, normalize_doc_id
-from lawrag.data.res import load_res, save_splits
+from lawrag.data.corpus import build_corpus_docs_by_id, filename_to_doc_id, match_citation, normalize_doc_id
+from lawrag.data.res import load_res, load_split
 
-DIEU_RE = re.compile(r"(?:^|\n)\s*Điều\s+\d+[\.\:\s]", re.IGNORECASE)
+# Article heading: "Điều 5." / "ĐIỀU 5:" at the start of a line. Case-sensitive and the number
+# must be followed by "." or ":" so wrapped in-text references ("...tại\nĐiều 5 Nghị định này",
+# "...\nđiều 12 của Luật") are not counted as headings.
+DIEU_RE = re.compile(r"^[ \t]*(?:Điều|ĐIỀU)[ \t]+\d+[a-zđ]?[ \t]*[.:]", re.MULTILINE)
 CHUONG_RE = re.compile(r"(?:^|\n)\s*Chương\s+[IVXLCDM\d]+\b", re.IGNORECASE)
+VI_LOWER = "a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ"
+# A newline between two lowercase letters = a line broken in the middle of a phrase.
+HARD_WRAP_RE = re.compile(f"[{VI_LOWER}]\n[{VI_LOWER}]")
 KHOAN_RE = re.compile(r"(?:^|\n)\s*\d+\.\s+[A-ZĐÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ]")
 
 DOC_TYPE_LABELS = {
@@ -56,6 +65,10 @@ def extract_year_from_id_or_text(doc_id: str, header: str = "") -> int | None:
     m = re.search(r"/(19\d\d|20\d\d)/", doc_id)
     if m:
         return int(m.group(1))
+    # Named laws not in the alias table keep their title, e.g. "LUẬT CÁC TỔ CHỨC TÍN DỤNG 2024".
+    m_named = re.search(r"\b(19\d\d|20\d\d)$", doc_id.strip())
+    if m_named:
+        return int(m_named.group(1))
     m2 = re.search(r"năm\s+(19\d\d|20[0-2]\d)", header, re.IGNORECASE)
     if m2:
         return int(m2.group(1))
@@ -69,6 +82,8 @@ def analyze_corpus(corpus_dir: Path) -> dict:
     doc_types: Counter = Counter()
     years: Counter = Counter()
     hard_wrap_files = 0
+    n_newlines = 0
+    n_wrapped_newlines = 0
     baseline_chunk_count = 0
 
     for fname in files:
@@ -104,8 +119,11 @@ def analyze_corpus(corpus_dir: Path) -> dict:
         if KHOAN_RE.search(txt):
             has_khoan += 1
 
-        # Detect hard line wrapping in the middle of a lowercase phrase
-        if re.search(r"[a-zà-ỹ]\n[a-zà-ỹ]", txt[:2000]):
+        # Hard line wrapping in the middle of a lowercase phrase (whole document)
+        n_wrap = len(HARD_WRAP_RE.findall(txt))
+        n_newlines += txt.count("\n")
+        n_wrapped_newlines += n_wrap
+        if n_wrap:
             hard_wrap_files += 1
 
     arr_c = np.array(char_lens)
@@ -138,17 +156,35 @@ def analyze_corpus(corpus_dir: Path) -> dict:
             "has_khoan_pct": round(100 * has_khoan / len(files), 2),
             "hard_wrap_count": hard_wrap_files,
             "hard_wrap_pct": round(100 * hard_wrap_files / len(files), 2),
+            "wrapped_newline_pct_of_all_newlines": round(100 * n_wrapped_newlines / max(1, n_newlines), 2),
             "mean_articles_when_present": float(arr_a[arr_a > 0].mean()) if (arr_a > 0).any() else 0.0,
             "total_articles": int(arr_a.sum()),
         },
         "doc_types": dict(doc_types.most_common()),
         "years": {int(k): int(v) for k, v in sorted(years.items())},
+        "baseline_chunk_estimate": baseline_chunk_count,
         "_raw_word_lens": word_lens,
         "_raw_char_lens": char_lens,
     }
 
 
-def analyze_res(df: pd.DataFrame, corpus_index: dict[str, list[str]]) -> dict:
+def analyze_crawl_sheet(res_xlsx: Path, docs_by_id: dict) -> dict:
+    """Sheet 2 of RES.xlsx: citation frequency of 311 IDs with a "Đã Crawl" (crawled) marker."""
+    sheet = pd.read_excel(res_xlsx, sheet_name=1)
+    ids = sheet["Số hiệu Văn bản"].astype(str).map(normalize_doc_id)
+    crawled = sheet["Đã Crawl"].astype(str).str.strip().str.lower().eq("r")
+    crawled_ids = ids[crawled].tolist()
+    in_corpus = sorted(i for i in crawled_ids if i in docs_by_id)
+    return {
+        "n_ids": len(sheet),
+        "n_crawled": int(crawled.sum()),
+        "n_crawled_in_corpus": len(in_corpus),
+        "crawled_in_corpus_list": in_corpus,
+        "n_ids_in_corpus": int(ids.map(lambda i: i in docs_by_id).sum()),
+    }
+
+
+def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
     q_words = df["question"].map(lambda s: len(s.split())).to_numpy()
     a_words = df["answer"].map(lambda s: len(s.split())).to_numpy()
     q_chars = df["question"].str.len().to_numpy()
@@ -161,9 +197,20 @@ def analyze_res(df: pd.DataFrame, corpus_index: dict[str, list[str]]) -> dict:
     n_explicit_ref = int((df["doc_ids"].str.len() > 0).sum())
     n_all_ref = int((df["all_doc_ids"].str.len() > 0).sum())
 
-    # Coverage against corpus_index (exact document presence)
-    explicit_hits = int(df["doc_ids"].map(lambda ids: any(normalize_doc_id(i) in corpus_index for i in ids)).sum())
-    all_hits = int(df["all_doc_ids"].map(lambda ids: any(i in corpus_index for i in ids)).sum())
+    # Coverage. "raw" = the cited number exists in the corpus (filename or header "Số:" field);
+    # "verified" = same number AND same document (issue year / province agree, see match_citation).
+    qa_texts = (df["question"] + "\n" + df["answer"]).tolist()
+    excel_ids = [[normalize_doc_id(i) for i in ids] for ids in df["doc_ids"]]
+
+    def _verified(ids: list[str], text: str) -> set[str]:
+        return {i for i in ids if match_citation(i, text, docs_by_id)}
+
+    verified_excel = [_verified(ids, t) for ids, t in zip(excel_ids, qa_texts)]
+    verified_all = [_verified(ids, t) for ids, t in zip(df["all_doc_ids"], qa_texts)]
+    explicit_hits_raw = sum(any(i in docs_by_id for i in ids) for ids in excel_ids)
+    all_hits_raw = sum(any(i in docs_by_id for i in ids) for ids in df["all_doc_ids"])
+    explicit_hits = sum(bool(v) for v in verified_excel)
+    all_hits = sum(bool(v) for v in verified_all)
 
     # Year and doc_type distributions in RES
     res_types: Counter = Counter()
@@ -177,10 +224,12 @@ def analyze_res(df: pd.DataFrame, corpus_index: dict[str, list[str]]) -> dict:
             if yr:
                 res_years[yr] += 1
 
-    unique_explicit_ids = {normalize_doc_id(i) for ids in df["doc_ids"] for i in ids}
+    unique_explicit_ids = {i for ids in excel_ids for i in ids}
     unique_all_ids = {i for ids in df["all_doc_ids"] for i in ids}
-    matched_explicit_ids = sorted(i for i in unique_explicit_ids if i in corpus_index)
-    matched_all_ids = sorted(i for i in unique_all_ids if i in corpus_index)
+    raw_explicit_ids = sorted(i for i in unique_explicit_ids if i in docs_by_id)
+    raw_all_ids = sorted(i for i in unique_all_ids if i in docs_by_id)
+    matched_explicit_ids = sorted(set().union(*verified_excel))
+    matched_all_ids = sorted(set().union(*verified_all))
 
     return {
         "n_questions": len(df),
@@ -216,6 +265,11 @@ def analyze_res(df: pd.DataFrame, corpus_index: dict[str, list[str]]) -> dict:
             "questions_with_any_recovered_citation": n_all_ref,
             "unique_excel_doc_ids": len(unique_explicit_ids),
             "unique_all_doc_ids": len(unique_all_ids),
+            "raw_number_match_unique_excel_doc_ids": len(raw_explicit_ids),
+            "raw_number_match_unique_all_doc_ids": len(raw_all_ids),
+            "raw_number_match_questions_excel_only": explicit_hits_raw,
+            "raw_number_match_questions_all_citations": all_hits_raw,
+            "rejected_same_number_different_document": sorted(set(raw_all_ids) - set(matched_all_ids)),
             "matched_unique_excel_doc_ids": len(matched_explicit_ids),
             "matched_unique_all_doc_ids": len(matched_all_ids),
             "matched_excel_doc_id_list": matched_explicit_ids,
@@ -330,31 +384,31 @@ def make_figures(corpus_stats: dict, res_stats: dict, fig_dir: Path) -> list[Pat
 
 
 def main() -> None:
-    paths = get_paths().ensure()
-    save_splits()
+    paths = get_paths()
+    for sname in ("dev", "covered"):
+        if not (paths.processed / f"res_{sname}.csv").exists():
+            raise SystemExit(f"Missing res_{sname}.csv - run `python scripts/make_splits.py` first.")
     df = load_res()
-    corpus_index = build_corpus_doc_index(paths.corpus_dir)
+    docs_by_id = build_corpus_docs_by_id(paths.corpus_dir)
 
-    print("Analyzing 16,439 corpus files...")
+    print("Analyzing corpus files...")
     corpus_stats = analyze_corpus(paths.corpus_dir)
-    print("Analyzing 2,745 RES QA pairs...")
-    res_stats = analyze_res(df, corpus_index)
+    print(f"Analyzing {len(df):,} RES QA pairs...")
+    res_stats = analyze_res(df, docs_by_id)
+    res_stats["crawl_sheet"] = analyze_crawl_sheet(paths.res_xlsx, docs_by_id)
 
-    # Also check dev/test coverage
-    from lawrag.data.res import load_split
+    # Coverage of the tuning splits only; the frozen test split is not loaded during development.
     split_cov = {}
-    for sname in ("dev", "test"):
+    for sname in ("dev", "covered"):
         sdf = load_split(sname)
-        n_ex = int((sdf["doc_ids"].str.len() > 0).sum())
-        n_all = int((sdf["all_doc_ids"].str.len() > 0).sum())
-        cov_ex = int(sdf["doc_ids"].map(lambda ids: any(normalize_doc_id(i) in corpus_index for i in ids)).sum())
-        cov_all = int(sdf["all_doc_ids"].map(lambda ids: any(i in corpus_index for i in ids)).sum())
+        texts = (sdf["question"] + "\n" + sdf["answer"]).tolist()
         split_cov[sname] = {
             "total": len(sdf),
-            "with_excel_doc_id": n_ex,
-            "with_any_citation": n_all,
-            "in_corpus_excel_doc_id": cov_ex,
-            "in_corpus_any_citation": cov_all,
+            "with_excel_doc_id": int((sdf["doc_ids"].str.len() > 0).sum()),
+            "with_any_citation": int((sdf["all_doc_ids"].str.len() > 0).sum()),
+            "in_corpus_any_citation": sum(
+                any(match_citation(i, t, docs_by_id) for i in ids) for ids, t in zip(sdf["all_doc_ids"], texts)
+            ),
         }
 
     fig_dir = PROJECT_ROOT / "report" / "figures"

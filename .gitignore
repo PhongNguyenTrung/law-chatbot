@@ -1,6 +1,7 @@
-# Data & generated artifacts (stored on Google Drive, not in git)
-data/
-artifacts/
+# Data & generated artifacts (stored on Google Drive, not in git).
+# Anchored to the repo root so the source package `src/lawrag/data/` is NOT ignored.
+/data/
+/artifacts/
 results/*
 !results/.gitkeep
 *.zip
