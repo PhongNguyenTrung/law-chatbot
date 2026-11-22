@@ -124,7 +124,7 @@ flowchart LR
 ## 5. Các giai đoạn thực hiện
 
 ### Giai đoạn 0 — Chuẩn bị môi trường & dữ liệu ✅ (21/11)
-- Đã xong: khung repo, `pyproject.toml`, `config.py` (tự nhận Colab/local), port metrics + 8 unit test chạy pass, `notebooks/00_colab_setup.ipynb`, khung `report/` (biên dịch được bằng tectonic), dataset đã tải về local (`data/raw/export_1`, 16.439 file, 537 MB).
+- Đã xong: khung repo, `pyproject.toml`, `config.py` (tự nhận Colab/local), port metrics + 8 unit test chạy pass, `notebooks/00_colab_setup.ipynb`, khung `report/` (biên dịch được bằng tectonic), dataset đã tải về local (`data/raw/export_1`, 16.439 file, 428,5 MB).
 - Splits: `data/processed/res_{dev,test}.csv` (dev 100 / test 200, seed 42).
 - Ghi chú cho GĐ1:
   - **772/2.745 câu (28%) không có số hiệu VBPL** ("Không trích xuất được"), nên Hit@k chỉ tính được trên phần còn lại.
@@ -135,7 +135,7 @@ flowchart LR
 
 ### Giai đoạn 1 — EDA (phục vụ mục báo cáo 1đ) ✅ (21/11)
 - Corpus (16.439 file): trung bình 4.188 từ (median 2.578, max 174.697); 73,34% có tiêu đề "Điều X." (80.210 Điều), 96,79% bị ngắt dòng cứng giữa cụm từ; 53,5% là Quyết định (QĐ).
-- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 645/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.618/2.745 = 95,37%).
+- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 644/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.617/2.745 = 95,34%, ứng với 583 văn bản khác nhau).
 - **Phát hiện quan trọng về Độ phủ (Corpus Coverage)**: chỉ có **14 văn bản** (tương ứng **75/2.745 câu hỏi = 2,73%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Khớp số hiệu thô cho 18 văn bản / 79 câu, nhưng số hiệu không có năm (`145/QĐ-TTg`…) và số hiệu UBND/HĐND bị dùng lại, nên phải kiểm tra năm/địa phương ban hành trong header (`match_citation`).
 - Tập đo Hit@k/MRR@k cho Retrieval: `res_covered.csv` (**69 câu**, loại các câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng, chỉ báo cáo cuối cùng cùng `test`. `dev` (100 câu) và `test` (200 câu) dùng cho đánh giá End-to-End QA.
 

@@ -9,7 +9,14 @@ from pathlib import Path
 import pandas as pd
 
 from lawrag.config import SEED, get_paths
-from lawrag.data.corpus import build_corpus_docs_by_id, extract_citations_from_text, match_citation, normalize_doc_id
+from lawrag.data.corpus import (
+    build_corpus_docs_by_id,
+    drop_truncated_ids,
+    extract_citations_from_text,
+    match_citation,
+    normalize_doc_id,
+    repair_truncated_ids,
+)
 
 # Original column names in RES.xlsx (sheet "Câu hỏi và câu trả lời")
 COL_QUESTION = "Câu Hỏi"
@@ -20,7 +27,7 @@ RENAME = {COL_QUESTION: "question", COL_ANSWER: "answer", COL_DOC_IDS: "doc_ids"
 
 
 def load_res(path: str | Path | None = None) -> pd.DataFrame:
-    """Return a clean DataFrame with columns: qid, question, answer, doc_ids (list[str])."""
+    """Return a clean DataFrame: qid, question, answer, doc_ids (normalised Excel IDs), all_doc_ids, in_corpus."""
     path = Path(path) if path else get_paths().res_xlsx
     if path.suffix.lower() == ".csv":
         df = pd.read_csv(path)
@@ -30,10 +37,15 @@ def load_res(path: str | Path | None = None) -> pd.DataFrame:
     df = df.dropna(subset=["question", "answer"]).reset_index(drop=True)
     df["question"] = df["question"].astype(str).str.strip()
     df["answer"] = df["answer"].astype(str).str.strip()
-    df["doc_ids"] = df["doc_ids"].fillna("").astype(str).map(_split_doc_ids)
+    raw_excel = df["doc_ids"].fillna("").astype(str).map(_split_doc_ids)
+    text_cites = [extract_citations_from_text(f"{q}\n{a}") for q, a in zip(df["question"], df["answer"])]
+    # Excel IDs, normalised; truncated ones (`11/2023/QĐ-TT`, `03/2025/TT`) repaired from the text.
+    df["doc_ids"] = [
+        drop_truncated_ids(repair_truncated_ids([normalize_doc_id(d) for d in ids], cites))
+        for ids, cites in zip(raw_excel, text_cites)
+    ]
     df["all_doc_ids"] = [
-        list(dict.fromkeys([normalize_doc_id(d) for d in raw_ids] + extract_citations_from_text(f"{q}\n{a}")))
-        for raw_ids, q, a in zip(df["doc_ids"], df["question"], df["answer"])
+        drop_truncated_ids(list(dict.fromkeys(ids + cites))) for ids, cites in zip(df["doc_ids"], text_cites)
     ]
     try:
         docs_by_id = build_corpus_docs_by_id(get_paths().corpus_dir)

@@ -39,10 +39,19 @@ NAMED_LAW_ALIASES: dict[str, str] = {
     "luật an toàn, vệ sinh lao động": "14/VBHN-VPQH",
 }
 
+VI_UPPER = "A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ"
+VI_LOWER = "a-zđàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ"
+
+# Issuer segment of a document number: uppercase letters/digits starting with a letter
+# ("NĐ", "CP", "BLĐTBXH", "QH15"), plus the Prime Minister's "TTg" (only lowercase allowed).
+_ID_SEGMENT = r"(?:[A-ZĐ][A-ZĐ0-9]*TTg|TTg|[A-ZĐ][A-ZĐ0-9]*)"
+# The ID must end at a real boundary: not inside a word, not before "-<word>", but a glued
+# capitalised word is accepted ("TT-NHNNBổ sung" -> "TT-NHNN").
+_ID_END = rf"(?=$|[^\w-]|-(?!\w)|[{VI_UPPER}][{VI_LOWER}])"
 DOC_NUMBER_RE = re.compile(
-    r"(?:Thông tư(?: liên tịch)?|Nghị định|Quyết định|Thông báo|Nghị quyết|Chỉ thị|Công điện|Văn bản hợp nhất|Hướng dẫn)\s*(?:số\s*)?"
-    r"(\d{1,5}(?:/\d{4})?/[A-ZĐ0-9\-]+)",
-    re.IGNORECASE,
+    r"(?i:Thông tư(?: liên tịch)?|Nghị định|Quyết định|Thông báo|Nghị quyết|Chỉ thị|Công điện|Văn bản hợp nhất|Hướng dẫn)"
+    r"\s*(?i:số\s*)?"
+    rf"(\d{{1,5}}(?:/\d{{4}})?/{_ID_SEGMENT}(?:-{_ID_SEGMENT})*){_ID_END}"
 )
 
 NAMED_LAW_RE = re.compile(
@@ -69,6 +78,20 @@ def filename_to_doc_id(filename: str) -> str:
     return base.replace("_", "/").upper()
 
 
+def drop_truncated_ids(ids: list[str]) -> list[str]:
+    """Remove IDs that are a strict prefix of another ID in the list (`50/2024/TT` vs `50/2024/TT-NHNN`)."""
+    return [i for i in ids if not any(j != i and j.startswith(i) for j in ids)]
+
+
+def repair_truncated_ids(ids: list[str], candidates: list[str]) -> list[str]:
+    """Replace each truncated ID (e.g. `11/2023/QĐ-TT`) by its unique full form among `candidates`."""
+    out = []
+    for i in ids:
+        longer = [c for c in candidates if c != i and c.startswith(i)]
+        out.append(longer[0] if len(longer) == 1 else i)
+    return list(dict.fromkeys(out))
+
+
 def extract_citations_from_text(text: str) -> list[str]:
     """Extract canonical document IDs or named laws from a Vietnamese legal answer/question."""
     s = unicodedata.normalize("NFC", str(text))
@@ -89,6 +112,7 @@ HEADER_NUMBER_RE = re.compile(r"Số\s*[:：]\s*([0-9][^\s,;]*/[^\s,;]+)")
 HEADER_DATE_YEAR_RE = re.compile(r"ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+((?:19|20)\d\d)", re.IGNORECASE)
 HEADER_PLACE_RE = re.compile(r"(?:TỈNH|THÀNH PHỐ)\s+([^\n\-–—*]+?)\s*(?:\n|-{2,}|\*|CỘNG HÒA|CỘNG HOÀ)")
 YEAR_IN_ID_RE = re.compile(r"/((?:19|20)\d\d)/")
+ALIAS_DOC_IDS = frozenset(NAMED_LAW_ALIASES.values())
 # Issuers whose document numbers are reused by every province (no province code in the ID).
 LOCAL_ISSUER_RE = re.compile(r"-(?:UBND|HĐND)\b|/(?:UBND|HĐND)\b")
 
@@ -152,6 +176,11 @@ def build_corpus_doc_index(corpus_dir: str | Path) -> dict[str, list[str]]:
     return {k: [d.filename for d in docs] for k, docs in build_corpus_docs_by_id(corpus_dir).items()}
 
 
+def _mention_re(doc_id: str) -> re.Pattern:
+    """Whole-ID mention: `45/QĐ-TTG` must not match inside `145/QĐ-TTg` or `45/QĐ-TTg-BNV`."""
+    return re.compile(rf"(?<![\w/]){re.escape(doc_id)}(?!\w|-\w)", re.IGNORECASE)
+
+
 def cited_years(doc_id: str, text: str) -> list[int]:
     """Years attached to each mention of `doc_id` in `text`.
 
@@ -161,7 +190,7 @@ def cited_years(doc_id: str, text: str) -> list[int]:
     """
     s = unicodedata.normalize("NFC", str(text))
     years = []
-    for m in re.finditer(re.escape(doc_id), s, flags=re.IGNORECASE):
+    for m in _mention_re(doc_id).finditer(s):
         tail = s[m.end() : m.end() + 40]
         y = re.match(
             r"\s*(?:/|năm\s+|ngày\s+\d{1,2}(?:\s+tháng\s+|/)\d{1,2}(?:\s+năm\s+|/))((?:19|20)\d\d)\b",
@@ -180,6 +209,7 @@ def match_citation(doc_id: str, qa_text: str, docs_by_id: dict[str, list[CorpusD
     * IDs without a year (`145/QĐ-TTg`, `07/VBHN-VPQH`) are reused every year, so the year the
       QA text attaches to the citation must equal the issue year in the file header. If the QA
       text mentions the ID but never with a year, the match cannot be verified and is rejected.
+      A year-less ID absent from the text is trusted only if it comes from NAMED_LAW_ALIASES.
     * Local-government IDs (`47/2024/QĐ-UBND`) are reused by every province, so the issuing
       province from the file header must also appear in the QA text.
     """
@@ -187,11 +217,14 @@ def match_citation(doc_id: str, qa_text: str, docs_by_id: dict[str, list[CorpusD
     if not candidates:
         return []
     if not YEAR_IN_ID_RE.search(doc_id):
-        mentioned = re.search(re.escape(doc_id), unicodedata.normalize("NFC", qa_text), flags=re.IGNORECASE)
+        mentioned = _mention_re(doc_id).search(unicodedata.normalize("NFC", qa_text))
         if mentioned:  # cited by number in the text -> its year must agree with the file header
             years = set(cited_years(doc_id, qa_text))
             candidates = [d for d in candidates if d.year is not None and d.year in years]
-        # not mentioned: the ID came from the curated NAMED_LAW_ALIASES table -> trusted
+        elif doc_id not in ALIAS_DOC_IDS:
+            # Not written in the text (e.g. an Excel ID spelled differently) and not from the
+            # curated NAMED_LAW_ALIASES table -> the year cannot be checked.
+            return []
     if LOCAL_ISSUER_RE.search(doc_id):
         low = unicodedata.normalize("NFC", qa_text).lower()
         candidates = [d for d in candidates if d.place and d.place.lower() in low]

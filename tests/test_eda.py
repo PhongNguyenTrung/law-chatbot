@@ -13,6 +13,11 @@ def test_dieu_re_counts_headings_not_wrapped_references():
     assert len(eda.DIEU_RE.findall(txt)) == 2
 
 
+def test_chuong_re_counts_headings_only():
+    txt = "Chương I\nQUY ĐỊNH CHUNG\ntheo quy định tại\nchương II của Luật\nCHƯƠNG III. ĐIỀU KHOẢN THI HÀNH"
+    assert len(eda.CHUONG_RE.findall(txt)) == 2
+
+
 def test_hard_wrap_re_is_lowercase_only():
     assert eda.HARD_WRAP_RE.search("người lao\nđộng")
     assert not eda.HARD_WRAP_RE.search("Điều 1. Phạm vi điều chỉnh\nĐiều 2. Hiệu lực")

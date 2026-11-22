@@ -5,13 +5,13 @@ Mục này mô tả kho văn bản pháp luật (\texttt{Dataset.zip}) và bộ 
 
 \subsection{Kho văn bản \texttt{export\_1}}
 
-Kho gồm 16.439 tệp \texttt{.txt}, tổng dung lượng 537\,MB. Ba đặc điểm của kho ảnh hưởng trực tiếp đến cách chúng tôi thiết kế hệ thống.
+Kho gồm 16.439 tệp \texttt{.txt}, tổng dung lượng 428,5\,MB. Ba đặc điểm của kho ảnh hưởng trực tiếp đến cách chúng tôi thiết kế hệ thống.
 
 \paragraph{Tên tệp là số hiệu văn bản.} Tên mỗi tệp là số hiệu của văn bản, trong đó dấu \texttt{/} được thay bằng \texttt{\_}. Các văn bản trùng số hiệu có thêm hậu tố \texttt{\_1}, \texttt{\_2}. Ví dụ, \texttt{14\_2022\_TT-NHNN.txt} là Thông tư \texttt{14/2022/TT-NHNN}. Sau khi giải nén trên macOS, tên tệp ở dạng Unicode NFD: chữ \texttt{Đ} bị tách thành \texttt{D} và một dấu kết hợp. Câu hỏi và tệp Excel lại dùng dạng NFC. Vì vậy cả tên tệp lẫn truy vấn phải được chuẩn hoá về NFC trước khi so khớp số hiệu.
 
 \paragraph{Độ dài văn bản lệch mạnh về phía văn bản dài.} Một văn bản dài trung bình 4.188 từ (20.008 ký tự), trung vị 2.578 từ (12.262 ký tự), phân vị 90 là 8.140 từ. Văn bản dài nhất có 174.697 từ (Hình~\ref{fig:eda_lengths}a). Baseline cắt văn bản thành các đoạn cố định 2.000 ký tự, khoảng 400 đến 450 từ. Theo ước tính của chúng tôi, cách cắt này cho khoảng 176.400 đoạn trên toàn kho, khớp với con số 176.506 trong \texttt{Baseline.ipynb}. Mỗi đoạn dài hơn giới hạn 256 token của mô hình \texttt{keepitreal/vietnamese-sbert}, nên phần cuối đoạn bị bỏ khi tạo \emph{embedding}. Các đoạn cũng không mang theo tiêu đề hay số hiệu của văn bản gốc.
 
-\paragraph{Có cấu trúc Điều, Khoản nhưng bị ngắt dòng cứng.} Có 12.057 văn bản (73,34\%) chứa tiêu đề Điều, tổng cộng 80.210 Điều, trung bình 6,65 Điều mỗi văn bản. 81,03\% văn bản có khoản đánh số (\texttt{1.}, \texttt{2.}) và 12,36\% có Chương. Chúng tôi chỉ tính một dòng là tiêu đề Điều khi dòng đó bắt đầu bằng ``Điều'' hoặc ``ĐIỀU'', tiếp theo là số và dấu chấm hoặc dấu hai chấm. Điều kiện này loại các câu tham chiếu bị ngắt xuống đầu dòng, chẳng hạn ``\dots{} quy định tại'' rồi xuống dòng ``Điều 5 Nghị định này''.
+\paragraph{Có cấu trúc Điều, Khoản nhưng bị ngắt dòng cứng.} Có 12.057 văn bản (73,34\%) chứa tiêu đề Điều, tổng cộng 80.210 Điều, trung bình 6,65 Điều mỗi văn bản. 81,03\% văn bản có khoản đánh số (\texttt{1.}, \texttt{2.}) và 11,72\% có tiêu đề Chương. Chúng tôi chỉ tính một dòng là tiêu đề Điều khi dòng đó bắt đầu bằng ``Điều'' hoặc ``ĐIỀU'', tiếp theo là số và dấu chấm hoặc dấu hai chấm. Điều kiện này loại các câu tham chiếu bị ngắt xuống đầu dòng, chẳng hạn ``\dots{} quy định tại'' rồi xuống dòng ``Điều 5 Nghị định này''.
 
 Có 15.911 văn bản (96,79\%) chứa ít nhất một chỗ xuống dòng nằm giữa hai chữ cái thường, tức bị ngắt dòng giữa cụm từ. Những chỗ ngắt này chiếm 13,88\% tổng số ký tự xuống dòng trong kho, nhiều khả năng do quá trình thu thập từ HTML. Baseline thay mọi ký tự xuống dòng bằng khoảng trắng và chuyển văn bản về chữ thường. Cách làm này xử lý được lỗi ngắt dòng nhưng cũng xoá ranh giới của các đề mục Chương, Điều, Khoản.
 
@@ -30,7 +30,7 @@ Tệp có hai trang tính. Trang thứ nhất chứa 2.745 cặp câu hỏi và 
 
 \paragraph{Đáp án theo một khuôn văn phong.} Có 92,24\% đáp án (2.532 câu) nêu số Điều. 64,55\% (1.772 câu) mở đầu bằng ``Căn cứ'' hoặc ``Theo'', thường theo mẫu ``Căn cứ tại khoản\dots{} Điều\dots{} [văn bản]\dots{} quy định như sau:''. 38,03\% đáp án có danh sách gạch đầu dòng (\texttt{-}, \texttt{+}).
 
-\paragraph{772 câu thiếu nhãn số hiệu văn bản, khôi phục được 645 câu.} Có 1.973 câu có số hiệu ở cột Excel, gồm 314 số hiệu khác nhau. 772 câu còn lại (28,12\%) ghi ``Không trích xuất được''. Bộ trích xuất dùng để tạo cột này chỉ nhận các số hiệu có dấu gạch chéo như \texttt{50/2024/TT-NHNN}, nên bỏ sót các luật được trích bằng tên, như Luật Các tổ chức tín dụng 2024 hay Bộ luật Lao động 2019. Chúng tôi viết lại bộ trích xuất bằng biểu thức chính quy, nhận cả số hiệu lẫn tên luật, và thêm một bảng ánh xạ tên luật sang số hiệu của luật đó trong kho (\texttt{src/lawrag/data/corpus.py}). Nhờ đó 645 trong 772 câu có lại nhãn, nâng số câu có nhãn lên 2.618/2.745 (95,37\%), ứng với 644 văn bản khác nhau.
+\paragraph{772 câu thiếu nhãn số hiệu văn bản, khôi phục được 644 câu.} Có 1.973 câu có số hiệu ở cột Excel, gồm 313 số hiệu khác nhau. 772 câu còn lại (28,12\%) ghi ``Không trích xuất được''. Bộ trích xuất dùng để tạo cột này chỉ nhận các số hiệu có dấu gạch chéo như \texttt{50/2024/TT-NHNN}, nên bỏ sót các luật được trích bằng tên, như Luật Các tổ chức tín dụng 2024 hay Bộ luật Lao động 2019. Chúng tôi viết lại bộ trích xuất bằng biểu thức chính quy, nhận cả số hiệu lẫn tên luật, và thêm một bảng ánh xạ tên luật sang số hiệu của luật đó trong kho (\texttt{src/lawrag/data/corpus.py}). Một số số hiệu trong cột Excel bị cắt cụt, chẳng hạn \texttt{11/2023/QĐ-TT} thay cho \texttt{11/2023/QĐ-TTg} hay \texttt{03/2025/TT} thay cho \texttt{03/2025/TT-NHNN}. Chúng tôi thay các số hiệu này bằng dạng đầy đủ xuất hiện trong câu hỏi hoặc đáp án, và bỏ số hiệu bị trùng. Sau hai bước này, 644 trong 772 câu có lại nhãn, nâng số câu có nhãn lên 2.617/2.745 (95,34\%), ứng với 583 văn bản khác nhau.
 
 \subsection{Độ phủ của kho văn bản và lệch phân bố}
 \label{subsec:coverage}
@@ -50,8 +50,8 @@ Bước thứ hai loại 4 trong 18 số hiệu khớp ở bước đầu: \text
 \toprule
 \textbf{Hạng mục} & \textbf{RES} & \textbf{Khớp thô} & \textbf{Đúng VB} & \textbf{Tỉ lệ} \\
 \midrule
-Số hiệu khác nhau (cột Excel gốc) & 314 & 8 & 7 & 2,23\% \\
-Số hiệu và tên luật khác nhau (sau khôi phục) & 644 & 18 & 14 & 2,17\% \\
+Số hiệu khác nhau (cột Excel) & 313 & 8 & 7 & 2,24\% \\
+Số hiệu và tên luật khác nhau (sau khôi phục) & 583 & 18 & 14 & 2,40\% \\
 Câu hỏi có văn bản đích trong kho (nhãn Excel) & 1.973 & 51 & 50 & 2,53\% \\
 Câu hỏi có văn bản đích trong kho (sau khôi phục) & 2.745 & 79 & 75 & 2,73\% \\
 \bottomrule
@@ -74,9 +74,9 @@ Câu hỏi có văn bản đích trong kho (sau khôi phục) & 2.745 & 79 & 75 
 
 Hình~\ref{fig:eda_shift} và Hình~\ref{fig:eda_top_docs} cho thấy hai nguyên nhân khiến độ phủ thấp.
 
-\paragraph{Khác lĩnh vực và loại văn bản.} RES chủ yếu hỏi về ngân hàng và tín dụng. Thông tư chiếm 45,4\% lượt trích dẫn, riêng Thông tư của Ngân hàng Nhà nước (\texttt{TT-NHNN}) chiếm 41,7\%. Luật Các tổ chức tín dụng 2024 xuất hiện trong 443 câu hỏi. Kho \texttt{export\_1} thì khác. Quyết định chiếm 53,5\% số tệp, và 77,7\% trong số đó do UBND ban hành. Tiếp theo là Nghị quyết (10,8\%) và Kế hoạch (8,0\%). Thông tư chỉ chiếm 6,7\%, và cả kho chỉ có 23 tệp của Ngân hàng Nhà nước, phần lớn ban hành từ 2001 đến 2022.
+\paragraph{Khác lĩnh vực và loại văn bản.} RES chủ yếu hỏi về ngân hàng và tín dụng. Thông tư chiếm 46,9\% lượt trích dẫn, riêng Thông tư của Ngân hàng Nhà nước (\texttt{TT-NHNN}) chiếm 43,4\%. Luật Các tổ chức tín dụng 2024 xuất hiện trong 443 câu hỏi. Kho \texttt{export\_1} thì khác. Quyết định chiếm 53,5\% số tệp, và 77,7\% trong số đó do UBND ban hành. Tiếp theo là Nghị quyết (10,8\%) và Kế hoạch (8,0\%). Thông tư chỉ chiếm 6,7\%, và cả kho chỉ có 23 tệp của Ngân hàng Nhà nước, 21 tệp trong số đó ban hành từ 2001 đến 2022.
 
-\paragraph{Khác thời điểm ban hành.} Trong các lượt trích dẫn xác định được năm, 49,8\% thuộc văn bản ban hành năm 2024 hoặc 2025. Ví dụ: Luật Các tổ chức tín dụng 2024 (443 câu), \texttt{52/2024/NĐ-CP} (156 câu), \texttt{17/2024/TT-NHNN} (87 câu), \texttt{29/2024/TT-NHNN} (56 câu) và \texttt{94/2025/NĐ-CP} (50 câu). Kho \texttt{export\_1} trải từ năm 1980 đến 2025 nhưng chỉ có 25 tệp của năm 2025. Trang tính thứ hai của \texttt{RES.xlsx} cho thấy điều tương tự: cột ``Đã Crawl'' chỉ đánh dấu 20 trong 311 số hiệu, và chỉ 2 trong 20 văn bản đó có trong \texttt{export\_1} (\texttt{6150/TB-BLĐTBXH} và \texttt{14/2022/TT-NHNN}).
+\paragraph{Khác thời điểm ban hành.} Trong các lượt trích dẫn xác định được năm, một nửa (50,0\%) thuộc văn bản ban hành năm 2024 hoặc 2025. Ví dụ: Luật Các tổ chức tín dụng 2024 (443 câu), \texttt{52/2024/NĐ-CP} (156 câu), \texttt{17/2024/TT-NHNN} (87 câu), \texttt{29/2024/TT-NHNN} (56 câu) và \texttt{94/2025/NĐ-CP} (50 câu). Kho \texttt{export\_1} trải từ năm 1980 đến 2025 nhưng chỉ có 25 tệp của năm 2025. Trang tính thứ hai của \texttt{RES.xlsx} cho thấy điều tương tự: cột ``Đã Crawl'' chỉ đánh dấu 20 trong 311 số hiệu, và chỉ 2 trong 20 văn bản đó có trong \texttt{export\_1} (\texttt{6150/TB-BLĐTBXH} và \texttt{14/2022/TT-NHNN}, cả hai đều nằm trong 14 văn bản đã kiểm tra ở trên).
 
 \subsection{Tập đánh giá}
 

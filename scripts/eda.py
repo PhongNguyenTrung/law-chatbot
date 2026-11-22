@@ -32,7 +32,8 @@ from lawrag.data.res import load_res, load_split
 # must be followed by "." or ":" so wrapped in-text references ("...tại\nĐiều 5 Nghị định này",
 # "...\nđiều 12 của Luật") are not counted as headings.
 DIEU_RE = re.compile(r"^[ \t]*(?:Điều|ĐIỀU)[ \t]+\d+[a-zđ]?[ \t]*[.:]", re.MULTILINE)
-CHUONG_RE = re.compile(r"(?:^|\n)\s*Chương\s+[IVXLCDM\d]+\b", re.IGNORECASE)
+# Chapter heading at the start of a line, case-sensitive (same reasoning as DIEU_RE).
+CHUONG_RE = re.compile(r"^[ \t]*(?:Chương|CHƯƠNG)[ \t]+[IVXLCDM\d]+\b", re.MULTILINE)
 VI_LOWER = "a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ"
 # A newline between two lowercase letters = a line broken in the middle of a phrase.
 HARD_WRAP_RE = re.compile(f"[{VI_LOWER}]\n[{VI_LOWER}]")
@@ -85,6 +86,9 @@ def analyze_corpus(corpus_dir: Path) -> dict:
     n_newlines = 0
     n_wrapped_newlines = 0
     baseline_chunk_count = 0
+    total_bytes = 0
+    n_qd_ubnd = 0
+    nhnn_years: Counter = Counter()
 
     for fname in files:
         nfc_name = unicodedata.normalize("NFC", fname)
@@ -92,6 +96,7 @@ def analyze_corpus(corpus_dir: Path) -> dict:
         dtype = extract_doc_type_from_id(did)
         doc_types[dtype] += 1
 
+        total_bytes += (corpus_dir / fname).stat().st_size
         txt = unicodedata.normalize("NFC", (corpus_dir / fname).read_text(encoding="utf-8", errors="ignore"))
         c_len = len(txt)
         w_len = len(txt.split())
@@ -108,6 +113,10 @@ def analyze_corpus(corpus_dir: Path) -> dict:
         yr = extract_year_from_id_or_text(did, txt[:1000])
         if yr and 1980 <= yr <= 2026:
             years[yr] += 1
+        if "/QĐ-UBND" in did:
+            n_qd_ubnd += 1
+        if "NHNN" in did:
+            nhnn_years[yr or 0] += 1
 
         dieu_matches = DIEU_RE.findall(txt)
         n_dieu = len(dieu_matches)
@@ -129,8 +138,11 @@ def analyze_corpus(corpus_dir: Path) -> dict:
     arr_c = np.array(char_lens)
     arr_w = np.array(word_lens)
     arr_a = np.array(article_counts)
+    n_types = sum(doc_types.values())
+    n_nhnn = sum(nhnn_years.values())
     return {
         "n_files": len(files),
+        "total_mb": round(total_bytes / 1e6, 1),
         "char_len": {
             "mean": float(arr_c.mean()),
             "median": float(np.median(arr_c)),
@@ -161,6 +173,12 @@ def analyze_corpus(corpus_dir: Path) -> dict:
             "total_articles": int(arr_a.sum()),
         },
         "doc_types": dict(doc_types.most_common()),
+        "doc_types_pct": {k: round(100 * v / n_types, 1) for k, v in doc_types.most_common()},
+        "qd_ubnd_count": n_qd_ubnd,
+        "qd_ubnd_pct_of_qd": round(100 * n_qd_ubnd / max(1, doc_types["QĐ"]), 1),
+        "nhnn_files": n_nhnn,
+        "nhnn_years": {int(k): int(v) for k, v in sorted(nhnn_years.items())},
+        "nhnn_files_2001_2022": sum(v for k, v in nhnn_years.items() if 2001 <= k <= 2022),
         "years": {int(k): int(v) for k, v in sorted(years.items())},
         "baseline_chunk_estimate": baseline_chunk_count,
         "_raw_word_lens": word_lens,
@@ -168,19 +186,26 @@ def analyze_corpus(corpus_dir: Path) -> dict:
     }
 
 
-def analyze_crawl_sheet(res_xlsx: Path, docs_by_id: dict) -> dict:
-    """Sheet 2 of RES.xlsx: citation frequency of 311 IDs with a "Đã Crawl" (crawled) marker."""
+def analyze_crawl_sheet(res_xlsx: Path, docs_by_id: dict, verified_ids: set[str]) -> dict:
+    """Sheet 2 of RES.xlsx: citation frequency of 311 IDs with a "Đã Crawl" (crawled) marker.
+
+    The sheet has no QA text, so presence is reported two ways: a raw number lookup, and
+    membership in `verified_ids` (documents verified by `match_citation` against RES answers).
+    """
     sheet = pd.read_excel(res_xlsx, sheet_name=1)
     ids = sheet["Số hiệu Văn bản"].astype(str).map(normalize_doc_id)
     crawled = sheet["Đã Crawl"].astype(str).str.strip().str.lower().eq("r")
     crawled_ids = ids[crawled].tolist()
-    in_corpus = sorted(i for i in crawled_ids if i in docs_by_id)
+    raw = sorted(i for i in crawled_ids if i in docs_by_id)
+    verified = sorted(i for i in crawled_ids if i in verified_ids)
     return {
         "n_ids": len(sheet),
         "n_crawled": int(crawled.sum()),
-        "n_crawled_in_corpus": len(in_corpus),
-        "crawled_in_corpus_list": in_corpus,
-        "n_ids_in_corpus": int(ids.map(lambda i: i in docs_by_id).sum()),
+        "raw_number_match_crawled": raw,
+        "verified_crawled_in_corpus": verified,
+        "n_verified_crawled_in_corpus": len(verified),
+        "raw_number_match_n_ids": int(ids.map(lambda i: i in docs_by_id).sum()),
+        "verified_n_ids_in_corpus": int(ids.map(lambda i: i in verified_ids).sum()),
     }
 
 
@@ -224,6 +249,7 @@ def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
             if yr:
                 res_years[yr] += 1
 
+    n_cites = max(1, sum(cite_counts.values()))
     unique_explicit_ids = {i for ids in excel_ids for i in ids}
     unique_all_ids = {i for ids in df["all_doc_ids"] for i in ids}
     raw_explicit_ids = sorted(i for i in unique_explicit_ids if i in docs_by_id)
@@ -262,7 +288,12 @@ def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
         "citations_and_coverage": {
             "questions_with_excel_doc_id": n_explicit_ref,
             "questions_without_excel_doc_id": len(df) - n_explicit_ref,
+            "questions_without_excel_doc_id_pct": round(100 * (len(df) - n_explicit_ref) / len(df), 2),
             "questions_with_any_recovered_citation": n_all_ref,
+            "questions_with_any_recovered_citation_pct": round(100 * n_all_ref / len(df), 2),
+            "recovered_among_missing": int(
+                ((df["doc_ids"].str.len() == 0) & (df["all_doc_ids"].str.len() > 0)).sum()
+            ),
             "unique_excel_doc_ids": len(unique_explicit_ids),
             "unique_all_doc_ids": len(unique_all_ids),
             "raw_number_match_unique_excel_doc_ids": len(raw_explicit_ids),
@@ -280,8 +311,16 @@ def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
             "questions_covered_all_pct": round(100 * all_hits / len(df), 2),
         },
         "top_20_cited_docs": cite_counts.most_common(20),
+        "top_15_issued_2024_2025": sum(
+            extract_year_from_id_or_text(cid) in (2024, 2025) for cid, _ in cite_counts.most_common(15)
+        ),
         "doc_types": dict(res_types.most_common()),
+        "doc_types_pct": {k: round(100 * v / n_cites, 1) for k, v in res_types.most_common()},
+        "tt_nhnn_pct_of_citations": round(100 * sum(v for k, v in cite_counts.items() if k.endswith("/TT-NHNN")) / n_cites, 1),
         "years": {int(k): int(v) for k, v in sorted(res_years.items())},
+        "citations_2024_2025_pct_of_dated": round(
+            100 * (res_years[2024] + res_years[2025]) / max(1, sum(res_years.values())), 1
+        ),
         "_raw_q_words": q_words.tolist(),
         "_raw_a_words": a_words.tolist(),
     }
@@ -395,7 +434,9 @@ def main() -> None:
     corpus_stats = analyze_corpus(paths.corpus_dir)
     print(f"Analyzing {len(df):,} RES QA pairs...")
     res_stats = analyze_res(df, docs_by_id)
-    res_stats["crawl_sheet"] = analyze_crawl_sheet(paths.res_xlsx, docs_by_id)
+    res_stats["crawl_sheet"] = analyze_crawl_sheet(
+        paths.res_xlsx, docs_by_id, set(res_stats["citations_and_coverage"]["matched_all_doc_id_list"])
+    )
 
     # Coverage of the tuning splits only; the frozen test split is not loaded during development.
     split_cov = {}
