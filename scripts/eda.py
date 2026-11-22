@@ -2,7 +2,7 @@
 
 Scans the 16,439 legal documents in `export_1/` and the 2,745 QA pairs in `RES.xlsx`,
 computes corpus coverage (raw number lookup vs. verified match, see
-`lawrag.data.corpus.match_citation`) and distribution shifts, writes a machine-readable
+`lawrag.data.labels.match_citation`) and distribution shifts, writes a machine-readable
 summary to `data/processed/eda_summary.json` and generates 3 PDF figures in `report/figures/`.
 
 Read-only with respect to the evaluation splits: run `scripts/make_splits.py` first. Test
@@ -26,7 +26,8 @@ import numpy as np
 import pandas as pd
 
 from lawrag.config import PROJECT_ROOT, get_paths
-from lawrag.data.corpus import YEAR_IN_ID_RE, build_corpus_docs_by_id, filename_to_doc_id, load_corpus_docs, normalize_doc_id
+from lawrag.data.corpus import YEAR_IN_ID_RE, build_corpus_docs_by_id, filename_to_doc_id, load_corpus_docs
+from lawrag.data.labels import normalize_doc_id
 from lawrag.data.res import load_res, load_split, make_splits, verified_doc_ids
 
 # Article heading: "Điều 5." / "ĐIỀU 5:" at the start of a line. Case-sensitive and the number

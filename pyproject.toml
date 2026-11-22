@@ -39,6 +39,9 @@ dev = ["pytest>=8", "jupyter", "ipykernel"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"lawrag.data" = ["issuer_codes.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

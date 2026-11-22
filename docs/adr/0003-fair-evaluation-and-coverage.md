@@ -27,8 +27,8 @@ Khi thiết kế quy trình đánh giá khoa học cho dự án, chúng tôi ph�
    * **`res_dev.csv` (100 câu):** Mẫu ngẫu nhiên cố định 100 câu dùng để tinh chỉnh siêu tham số và đánh giá End-to-End QA trong quá trình phát triển (thoả yêu cầu $\ge 100$ câu của đề bài).
    * **`res_test.csv` (200 câu):** Mẫu ngẫu nhiên cố định 200 câu (tách rời hoàn toàn với `dev`), được giữ đóng băng và chỉ chạy một lần duy nhất để báo cáo kết quả cuối cùng, chống hiện tượng quá khớp (overfitting) prompt vào tập kiểm thử.
 3. **Đóng băng nhãn và tách code hệ thống khỏi dữ liệu đánh giá:**
-   * Nhãn RES (sau làm sạch) và thành phần 4 tập được đóng băng ở `configs/eval_v1.json` (git tag `eval-v1`) trước khi chạy E0; `tests/test_eval_freeze.py` báo lỗi nếu chúng thay đổi. Sửa nhãn sau đó phải tạo `eval_v2` và chạy lại mọi thí nghiệm.
-   * Code hệ thống (`chunking/`, `index/`, `retrieval/`, `generation/`, `app/`) không đọc RES và không dùng `NAMED_LAW_ALIASES` / `LAW_TITLE_VARIANTS`; bảng tra cứu cho E5 phải tạo từ kho văn bản (`tests/test_system_boundary.py`).
+   * Nhãn RES (sau làm sạch) và thành phần 4 tập được đóng băng ở `configs/eval_v2.json` (git tag `eval-v2`) trước khi chạy E0; `tests/test_eval_freeze.py` báo lỗi nếu chúng thay đổi. (`eval_v1` bị thay trước E0 do còn sót nhãn cắt cụt.) Sửa nhãn sau khi đã chạy thí nghiệm phải tạo phiên bản mới và chạy lại mọi thí nghiệm.
+   * Code hệ thống (`chunking/`, `index/`, `retrieval/`, `generation/`, `app/`) không import `lawrag.data.res` / `lawrag.data.labels` (module chứa `NAMED_LAW_ALIASES`, `LAW_TITLE_VARIANTS`, `match_citation`); chỉ dùng `lawrag.data.corpus`. Bảng tra cứu cho E5 phải tạo từ kho văn bản (`tests/test_system_boundary.py`).
    * Thống kê dùng để ra quyết định thiết kế (độ dài, văn phong đáp án) tính trên các câu không thuộc `test`.
 
 ---

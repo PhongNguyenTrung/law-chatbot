@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from lawrag.config import SEED, get_paths
-from lawrag.data.corpus import (
-    build_corpus_docs_by_id,
+from lawrag.config import PROJECT_ROOT, SEED, get_paths
+from lawrag.data.corpus import build_corpus_docs_by_id
+from lawrag.data.labels import (
     drop_truncated_ids,
     extract_citations_with_aliases,
+    law_number_names,
     match_citation,
     normalize_doc_id,
     repair_truncated_ids,
@@ -41,16 +42,23 @@ def load_res(path: str | Path | None = None) -> pd.DataFrame:
     df["question"] = df["question"].astype(str).str.strip()
     df["answer"] = df["answer"].astype(str).str.strip()
     raw_excel = df["doc_ids"].fillna("").astype(str).map(_split_doc_ids)
-    extracted = [extract_citations_with_aliases(f"{q}\n{a}") for q, a in zip(df["question"], df["answer"])]
+    qa_texts = [f"{q}\n{a}" for q, a in zip(df["question"], df["answer"])]
+    extracted = [extract_citations_with_aliases(t) for t in qa_texts]
     text_cites = [cites for cites, _ in extracted]
-    # Excel IDs, normalised; truncated ones (`11/2023/QĐ-TT`, `03/2025/TT`) repaired from the text.
+    # A law cited by number somewhere ("Luật X số 47/2010/QH12") gets the same ID as its name.
+    number_to_name = law_number_names(qa_texts)
+
+    def _canon(ids: list[str]) -> list[str]:
+        return drop_truncated_ids(list(dict.fromkeys(number_to_name.get(i, i) for i in ids)))
+
+    # Excel IDs, normalised. Truncated ones (`11/2023/QĐ-TT`, `72/2025/QH`) are repaired from the
+    # full form in the same question/answer, else from a unique full form anywhere in RES.
+    all_cites = sorted({c for cites in text_cites for c in cites})
     df["doc_ids"] = [
-        drop_truncated_ids(repair_truncated_ids([normalize_doc_id(d) for d in ids], cites))
+        _canon(repair_truncated_ids(repair_truncated_ids([normalize_doc_id(d) for d in ids], cites), all_cites))
         for ids, cites in zip(raw_excel, text_cites)
     ]
-    df["all_doc_ids"] = [
-        drop_truncated_ids(list(dict.fromkeys(ids + cites))) for ids, cites in zip(df["doc_ids"], text_cites)
-    ]
+    df["all_doc_ids"] = [_canon(ids + cites) for ids, cites in zip(df["doc_ids"], text_cites)]
     # IDs produced by resolving a law title through NAMED_LAW_ALIASES (Excel or text): only these
     # may skip the issue-year check in `match_citation`.
     df["alias_doc_ids"] = [
@@ -130,7 +138,10 @@ def save_splits(out_dir: str | Path | None = None, **kwargs) -> dict[str, Path]:
     return written
 
 
-EVAL_MANIFEST = Path(__file__).resolve().parents[3] / "configs" / "eval_v1.json"
+# Current frozen evaluation set. eval_v1 (configs/eval_v1.json) was superseded before any system
+# was run, because some truncated labels were not repaired; it is kept for the record.
+EVAL_VERSION = "eval_v2"
+EVAL_MANIFEST = PROJECT_ROOT / "configs" / f"{EVAL_VERSION}.json"
 _LABEL_COLUMNS = ("qid", "doc_ids", "all_doc_ids", "alias_doc_ids")
 
 

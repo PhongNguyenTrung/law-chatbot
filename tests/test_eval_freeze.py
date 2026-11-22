@@ -1,4 +1,4 @@
-"""The evaluation labels and splits are frozen in configs/eval_v1.json (AGENTS.md rule 2)."""
+"""The evaluation labels and splits are frozen in configs/<EVAL_VERSION>.json (AGENTS.md rule 2)."""
 
 import json
 
@@ -17,7 +17,7 @@ def current():
 def test_labels_and_dev_test_match_frozen_manifest(current):
     _, _, fp = current
     frozen = json.loads(EVAL_MANIFEST.read_text(encoding="utf-8"))
-    assert fp["labels_sha256"] == frozen["labels_sha256"], "RES labels changed after freezing (eval_v1)"
+    assert fp["labels_sha256"] == frozen["labels_sha256"], f"RES labels changed after freezing ({frozen['version']})"
     for name in ("dev", "test"):
         assert fp["splits"][name] == frozen["splits"][name], f"{name} split changed after freezing"
 

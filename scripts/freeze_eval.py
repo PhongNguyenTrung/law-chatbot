@@ -1,9 +1,9 @@
-"""Freeze the evaluation labels and splits -> configs/eval_v1.json
+"""Freeze the evaluation labels and splits -> configs/<EVAL_VERSION>.json
 
 Run once, after label cleaning is final and BEFORE any system (E0...) is evaluated. The
 manifest is committed; `tests/test_eval_freeze.py` fails if later code changes the labels or
 the split membership. Changing them afterwards requires a new version (eval_v2) and rerunning
-every experiment.
+every experiment. Bump `EVAL_VERSION` in `lawrag/data/res.py` for a new version.
 
 Usage: python scripts/freeze_eval.py [--force]
 """
@@ -14,7 +14,7 @@ import re
 import sys
 
 from lawrag.config import SEED
-from lawrag.data.res import EVAL_MANIFEST, eval_fingerprint, load_res, make_splits
+from lawrag.data.res import EVAL_MANIFEST, EVAL_VERSION, eval_fingerprint, load_res, make_splits
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -26,7 +26,7 @@ if __name__ == "__main__":
     splits = make_splits(df)
     if "covered" not in splits:
         sys.exit("Corpus not found: covered splits cannot be frozen. Unzip Dataset.zip into data/raw/.")
-    manifest = {"version": "eval_v1", "seed": SEED, **eval_fingerprint(df, splits)}
+    manifest = {"version": EVAL_VERSION, "seed": SEED, **eval_fingerprint(df, splits)}
     text = json.dumps(manifest, ensure_ascii=False, indent=1)
     text = re.sub(r"\[\s*([\d,\s]+?)\s*\]", lambda m: "[" + ", ".join(m.group(1).split(",")).replace("\n", "").replace("  ", "").strip() + "]", text)
     EVAL_MANIFEST.write_text(text + "\n", encoding="utf-8")

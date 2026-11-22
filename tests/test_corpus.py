@@ -1,12 +1,12 @@
 """Tests for corpus filename normalization, citation extraction, alias resolution and citation matching."""
 
-from lawrag.data.corpus import (
-    CorpusDoc,
+from lawrag.data.corpus import CorpusDoc, extract_doc_numbers, filename_to_doc_id, read_corpus_doc
+from lawrag.data.labels import (
     cited_years,
     drop_truncated_ids,
     extract_citations_from_text,
     extract_citations_with_aliases,
-    filename_to_doc_id,
+    law_number_names,
     match_citation,
     normalize_doc_id,
     repair_truncated_ids,
@@ -39,6 +39,21 @@ def test_named_law_variants_fold_to_one_id():
     assert normalize_doc_id("Luật Các tổ chức tín dụng sửa đổi 2017") == "LUẬT CÁC TỔ CHỨC TÍN DỤNG SỬA ĐỔI 2017"
 
 
+def test_two_laws_are_not_merged():
+    for text in (
+        "Căn cứ Điều 5 Luật Việc làm, khoản 2 Điều 3 Bộ luật Lao động 2019 quy định",
+        "theo Luật Việc làm và Bộ luật Lao động 2019",
+    ):
+        assert extract_citations_with_aliases(text) == (["45/2019/QH14"], {"45/2019/QH14"})
+
+
+def test_law_number_gets_the_law_name():
+    texts = ["Luật Tổ chức chính quyền địa phương 2025 số 72/2025/QH15 quy định"]
+    assert law_number_names(texts) == {"72/2025/QH15": "LUẬT TỔ CHỨC CHÍNH QUYỀN ĐỊA PHƯƠNG 2025"}
+    # numbers of laws that are in the corpus keep their number
+    assert law_number_names(["Bộ luật Lao động số 45/2019/QH14"]) == {}
+
+
 def test_named_law_with_comma_in_title():
     cites, aliased = extract_citations_with_aliases("Luật An toàn, vệ sinh lao động 2015 quy định")
     assert cites == ["84/2015/QH13"] and aliased == {"84/2015/QH13"}
@@ -57,6 +72,12 @@ def test_extract_citations_stops_at_id_boundary():
     assert extract_citations_from_text("Thông tư 40/2024/TT-NHNNBổ sung") == ["40/2024/TT-NHNN"]
     assert extract_citations_from_text("Thông tư 50/2024/TT-NHNNngày 31/10") == ["50/2024/TT-NHNN"]
     assert extract_citations_from_text("Quyết định 145/QĐ-TTgngày 1/2") == ["145/QĐ-TTG"]
+    # known issuer codes are never cut, even when "N"+"hoặc" / "P"+"hướng" look like syllables
+    assert extract_doc_numbers("Thông tư 50/2024/TT-NHNNhoặc") == ["50/2024/TT-NHNN"]
+    assert extract_doc_numbers("Thông tư 50/2024/TT-NHNNáp dụng") == ["50/2024/TT-NHNN"]
+    assert extract_doc_numbers("Nghị định 52/2024/NĐ-CPhướng dẫn") == ["52/2024/NĐ-CP"]
+    # law numbers are found wherever they appear
+    assert extract_doc_numbers("Luật Các tổ chức tín dụng số 47/2010/QH12 quy định") == ["47/2010/QH12"]
     assert extract_citations_from_text("Thông tư 40/2024/TT-NHNN- Chuyển tiếp") == ["40/2024/TT-NHNN"]
     assert extract_citations_from_text("Quyết định 145/QĐ-TTg năm 2024") == ["145/QĐ-TTG"]
     assert extract_citations_from_text("Nghị định 52/2024 quy định") == []  # no issuer -> not an ID
@@ -101,6 +122,24 @@ def test_match_citation_rejects_unwritten_non_alias_id():
     # e.g. an Excel ID the answer spells differently ("07/VBHN - VPQH năm 2013")
     idx = {"07/VBHN-BNV": [_doc("07/VBHN-BNV", 2015)]}
     assert match_citation("07/VBHN-BNV", "Văn bản hợp nhất 07/VBHN - BNV năm 2013", idx) == []
+
+
+def test_read_corpus_doc_place(tmp_path):
+    cases = {
+        "a.txt": "ỦY BAN NHÂN DÂN\nTỈNH BÀ RỊA - VŨNG TÀU\n-------\nCỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nSố: 1/QĐ-UBND",
+        "b.txt": "ỦY BAN NHÂN DÂN\nTHÀNH\nPHỐ HỒ CHÍ MINH\n-------\nCỘNG\nHÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+        "c.txt": "ỦY BAN NHÂN DÂN\nQUẬN 10\n-------\nCỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+    }
+    places = {}
+    for name, text in cases.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        places[name] = read_corpus_doc(tmp_path / name).place
+    assert places == {"a.txt": "BÀ RỊA - VŨNG TÀU", "b.txt": "HỒ CHÍ MINH", "c.txt": "QUẬN 10"}
+
+
+def test_match_citation_local_issuer_hyphenated_province():
+    idx = {"5/2024/QĐ-UBND": [_doc("5/2024/QĐ-UBND", 2024, "BÀ RỊA - VŨNG TÀU")]}
+    assert match_citation("5/2024/QĐ-UBND", "Quyết định 5/2024/QĐ-UBND tỉnh Bà Rịa–Vũng Tàu", idx)
 
 
 def test_match_citation_local_issuer_needs_province():
