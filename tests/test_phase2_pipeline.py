@@ -153,6 +153,34 @@ def test_score_retrieval_chunks_rejects_same_number_wrong_year_or_province():
     assert scores_ok["Hit@5"] == 1.0
     assert scores_ok["MRR@5"] == pytest.approx(0.5)
 
+    # Match via header_id when filename doc_id differs
+    hdr_chunk = Chunk(
+        chunk_id=2, doc_id="14_VBHN-VPQH_1", header_id="14/VBHN-VPQH", filename="14_VBHN-VPQH_1.txt", text="Nội dung", year=2024
+    )
+    scores_hdr = score_retrieval_chunks_single(
+        [hdr_chunk],
+        target_doc_ids=["14/VBHN-VPQH"],
+        qa_text="Văn bản hợp nhất 14/VBHN-VPQH năm 2024",
+        ks=(1, 5),
+    )
+    assert scores_hdr["Hit@1"] == 1.0
+
+
+def test_runner_refuses_frozen_test_splits_without_allow_test(tmp_path: Path):
+    dummy_chunk = Chunk(chunk_id=0, doc_id="14/2022/TT-NHNN", filename="14_2022_TT-NHNN.txt", text="Điều 1")
+    for split in ("test", "covered_test"):
+        with pytest.raises(PermissionError):
+            evaluate_retrieval("TEST_EXP", split, lambda _q, _k: [(dummy_chunk, 0.1)], results_dir=tmp_path)
+        with pytest.raises(PermissionError):
+            evaluate_e2e(
+                "TEST_EXP",
+                split,
+                lambda _q, _k: [(dummy_chunk, 0.1)],
+                lambda _q, _c: "ans",
+                results_dir=tmp_path,
+                metric_embedder=_DummyEmbedder("dummy"),
+            )
+
 
 def test_index_dir_for_config_includes_all_chunk_and_metric_flags(tmp_path: Path):
     cfg1 = {

@@ -26,6 +26,7 @@ class Chunk:
     filename: str
     text: str
     section: str = ""
+    header_id: str | None = None
     year: int | None = None
     place: str | None = None
 
@@ -145,6 +146,7 @@ def build_baseline_chunks(
                     doc_id=meta.doc_id,
                     filename=meta.filename,
                     text=piece,
+                    header_id=meta.header_id,
                     year=meta.year,
                     place=meta.place,
                 )

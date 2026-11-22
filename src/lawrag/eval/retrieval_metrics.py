@@ -40,25 +40,29 @@ def chunk_matches_targets(
 ) -> str | None:
     """Return the matched target `doc_id` if `chunk` is a verified match for one of `target_doc_ids`, else None.
 
-    When `qa_text` and chunk metadata (`year` / `place`) are available, applies the same
-    issue-year and issuing-province verification as `lawrag.data.labels.match_citation` so that
-    a different document sharing a year-less or local `-UBND`/`-HĐND` number is never counted
-    as a hit.
+    Checks both the filename-derived `chunk.doc_id` and the header `"Số:"` `chunk.header_id`
+    (just like `build_corpus_docs_by_id`), and when `qa_text` and chunk metadata (`year` / `place`)
+    are available, applies `lawrag.data.labels.match_citation` so that a different document sharing
+    a year-less or local `-UBND`/`-HĐND` number is never counted as a hit.
     """
-    nd = normalize_doc_id(chunk.doc_id)
-    if nd not in target_doc_ids:
+    cand_ids = [normalize_doc_id(i) for i in dict.fromkeys(x for x in (chunk.doc_id, chunk.header_id) if x)]
+    matching_ids = [nd for nd in cand_ids if nd in target_doc_ids]
+    if not matching_ids:
         return None
-    if not qa_text or (chunk.year is None and chunk.place is None):
-        return nd
-    doc = CorpusDoc(
-        filename=chunk.filename or f"{nd}.txt",
-        doc_id=nd,
-        header_id=nd,
-        year=chunk.year,
-        place=chunk.place,
-    )
-    from_alias = bool(alias_ids and nd in alias_ids)
-    return nd if match_citation(nd, qa_text, {nd: [doc]}, from_alias=from_alias) else None
+    for nd in matching_ids:
+        if not qa_text or (chunk.year is None and chunk.place is None):
+            return nd
+        doc = CorpusDoc(
+            filename=chunk.filename or f"{nd}.txt",
+            doc_id=nd,
+            header_id=normalize_doc_id(chunk.header_id) if chunk.header_id else nd,
+            year=chunk.year,
+            place=chunk.place,
+        )
+        from_alias = bool(alias_ids and nd in alias_ids)
+        if match_citation(nd, qa_text, {nd: [doc]}, from_alias=from_alias):
+            return nd
+    return None
 
 
 def score_retrieval_chunks_single(

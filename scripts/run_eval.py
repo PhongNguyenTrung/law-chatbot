@@ -58,6 +58,7 @@ def main() -> None:
             top_k=max(top_k, 10),
             results_dir=paths.results,
             config_dict=cfg,
+            allow_test=args.allow_test,
         )
     else:
         gen_cfg = cfg["generation"]
@@ -77,6 +78,7 @@ def main() -> None:
             top_k=top_k,
             results_dir=paths.results,
             config_dict=cfg,
+            allow_test=args.allow_test,
         )
 
     print("\n=== EVALUATION SUMMARY ===")
