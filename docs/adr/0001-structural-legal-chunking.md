@@ -34,7 +34,7 @@ Chúng tôi thiết kế bộ chia đoạn theo cấu trúc văn bản pháp lu�
 2. **Tách theo đơn vị Điều / Khoản:**
    * Mỗi **Điều** là một đơn vị chunk chuẩn.
    * Nếu một Điều dài quá ngưỡng `max_words` (ví dụ 250–350 từ, tuỳ theo chiều dài tối đa của mô hình embedding), tách tiếp theo từng **Khoản** bên trong Điều đó, đồng thời giữ lại câu dẫn đầu của Điều.
-   * Với 23,56% văn bản hành chính không chia theo "Điều" (như Thông báo, Công văn, Kế hoạch), chia theo các mục số La Mã (`I.`, `II.`) hoặc đoạn văn theo ngưỡng độ dài.
+   * Với 26,66% văn bản hành chính không chia theo "Điều" (như Thông báo, Công văn, Kế hoạch), chia theo các mục số La Mã (`I.`, `II.`) hoặc đoạn văn theo ngưỡng độ dài.
 3. **Gắn Contextual Prefix vào đầu mỗi chunk:**
    Mỗi chunk đều được gắn dòng tiêu đề chuẩn hoá ở đầu nội dung và trong metadata:
    `[Văn bản: <doc_id> | <Tên/Trích yếu văn bản> | <Chương/Điều>]`
