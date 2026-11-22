@@ -5,8 +5,9 @@ computes corpus coverage (raw number lookup vs. verified match, see
 `lawrag.data.corpus.match_citation`) and distribution shifts, writes a machine-readable
 summary to `data/processed/eda_summary.json` and generates 3 PDF figures in `report/figures/`.
 
-Read-only with respect to the evaluation splits: run `scripts/make_splits.py` first. The
-frozen `test` / `covered_test` splits are never loaded here (AGENTS.md rule 2).
+Read-only with respect to the evaluation splits: run `scripts/make_splits.py` first. Test
+questions are never analysed on their own (AGENTS.md rule 2): the test qids are only used to
+exclude them from `design_stats_excluding_test`, the statistics that drive design choices.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import pandas as pd
 
 from lawrag.config import PROJECT_ROOT, get_paths
 from lawrag.data.corpus import YEAR_IN_ID_RE, build_corpus_docs_by_id, filename_to_doc_id, load_corpus_docs, normalize_doc_id
-from lawrag.data.res import load_res, load_split, verified_doc_ids
+from lawrag.data.res import load_res, load_split, make_splits, verified_doc_ids
 
 # Article heading: "Điều 5." / "ĐIỀU 5:" at the start of a line. Case-sensitive and the number
 # must be followed by "." or ":" so wrapped in-text references ("...tại\nĐiều 5 Nghị định này",
@@ -213,15 +214,49 @@ def analyze_crawl_sheet(res_xlsx: Path, docs_by_id: dict, verified_ids: set[str]
     }
 
 
-def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
+def length_and_style(df: pd.DataFrame) -> dict:
+    """Question/answer length and answer-style statistics of a set of RES rows."""
     q_words = df["question"].map(lambda s: len(s.split())).to_numpy()
     a_words = df["answer"].map(lambda s: len(s.split())).to_numpy()
     q_chars = df["question"].str.len().to_numpy()
     a_chars = df["answer"].str.len().to_numpy()
-
     starts_can_cu = int(df["answer"].str.match(r"^\s*(?:Căn cứ|Theo)\b", case=False).sum())
     has_bullet = int(df["answer"].str.contains(r"(?:^|\n)\s*[\-\+]\s+", regex=True).sum())
     cites_dieu = int(df["answer"].str.contains(r"\bĐiều\s+\d+", case=False, regex=True).sum())
+    return {
+        "n_questions": len(df),
+        "question_words": {
+            "mean": float(q_words.mean()),
+            "median": float(np.median(q_words)),
+            "p90": float(np.percentile(q_words, 90)),
+            "min": int(q_words.min()),
+            "max": int(q_words.max()),
+        },
+        "answer_words": {
+            "mean": float(a_words.mean()),
+            "median": float(np.median(a_words)),
+            "p90": float(np.percentile(a_words, 90)),
+            "p99": float(np.percentile(a_words, 99)),
+            "min": int(a_words.min()),
+            "max": int(a_words.max()),
+            "pct_over_200_words": round(100 * float((a_words > 200).mean()), 2),
+        },
+        "question_chars_mean": float(q_chars.mean()),
+        "answer_chars_mean": float(a_chars.mean()),
+        "style": {
+            "starts_with_can_cu_or_theo_count": starts_can_cu,
+            "starts_with_can_cu_or_theo_pct": round(100 * starts_can_cu / len(df), 2),
+            "has_bullet_list_count": has_bullet,
+            "has_bullet_list_pct": round(100 * has_bullet / len(df), 2),
+            "cites_dieu_count": cites_dieu,
+            "cites_dieu_pct": round(100 * cites_dieu / len(df), 2),
+        },
+    }
+
+
+def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
+    q_words = df["question"].map(lambda s: len(s.split())).to_numpy()
+    a_words = df["answer"].map(lambda s: len(s.split())).to_numpy()
 
     n_explicit_ref = int((df["doc_ids"].str.len() > 0).sum())
     n_all_ref = int((df["all_doc_ids"].str.len() > 0).sum())
@@ -260,33 +295,7 @@ def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
     matched_all_ids = sorted(set().union(*verified_all))
 
     return {
-        "n_questions": len(df),
-        "question_words": {
-            "mean": float(q_words.mean()),
-            "median": float(np.median(q_words)),
-            "p90": float(np.percentile(q_words, 90)),
-            "min": int(q_words.min()),
-            "max": int(q_words.max()),
-        },
-        "answer_words": {
-            "mean": float(a_words.mean()),
-            "median": float(np.median(a_words)),
-            "p90": float(np.percentile(a_words, 90)),
-            "p99": float(np.percentile(a_words, 99)),
-            "min": int(a_words.min()),
-            "max": int(a_words.max()),
-            "pct_over_200_words": round(100 * float((a_words > 200).mean()), 2),
-        },
-        "question_chars_mean": float(q_chars.mean()),
-        "answer_chars_mean": float(a_chars.mean()),
-        "style": {
-            "starts_with_can_cu_or_theo_count": starts_can_cu,
-            "starts_with_can_cu_or_theo_pct": round(100 * starts_can_cu / len(df), 2),
-            "has_bullet_list_count": has_bullet,
-            "has_bullet_list_pct": round(100 * has_bullet / len(df), 2),
-            "cites_dieu_count": cites_dieu,
-            "cites_dieu_pct": round(100 * cites_dieu / len(df), 2),
-        },
+        **length_and_style(df),
         "citations_and_coverage": {
             "questions_with_excel_doc_id": n_explicit_ref,
             "questions_without_excel_doc_id": len(df) - n_explicit_ref,
@@ -436,6 +445,11 @@ def main() -> None:
     corpus_stats = analyze_corpus(paths.corpus_dir)
     print(f"Analyzing {len(df):,} RES QA pairs...")
     res_stats = analyze_res(df, docs_by_id)
+    # Statistics that drive design choices (answer length -> max_new_tokens, answer style ->
+    # prompt) are taken from RES WITHOUT the frozen test split. Only test qids are used here,
+    # to exclude those rows; test questions/answers are not analysed.
+    test_qids = set(make_splits(df)["test"]["qid"])
+    res_stats["design_stats_excluding_test"] = length_and_style(df[~df["qid"].isin(test_qids)])
     res_stats["crawl_sheet"] = analyze_crawl_sheet(
         paths.res_xlsx, docs_by_id, set(res_stats["citations_and_coverage"]["matched_all_doc_id_list"])
     )

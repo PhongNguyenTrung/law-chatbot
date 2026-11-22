@@ -11,6 +11,9 @@ Khi thực hiện bất kỳ thay đổi nào trong repository này, Agent cần
    - **Không chạm vào tập `test` (200 câu)** trong quá trình tinh chỉnh; mọi lựa chọn mô hình/siêu tham số thực hiện trên tập `dev` (100 câu).
    - Công thức 5 độ đo đánh giá trong `src/lawrag/eval/metrics.py` được giữ nguyên văn như `Baseline.ipynb`. Độ đo `Cosine_Similarity` luôn dùng vector từ `keepitreal/vietnamese-sbert` (`METRIC_EMBEDDING_MODEL`) bất kể hệ thống dùng retriever nào.
    - Ràng buộc đề bài: LLM sinh câu trả lời bắt buộc có **dưới 4 tỷ tham số (< 4B)**; không dùng API LLM thương mại.
+   - **Nhãn và các tập đánh giá đã đóng băng** ở [`configs/eval_v1.json`](configs/eval_v1.json) (git tag `eval-v1`), trước khi chạy bất kỳ hệ thống nào. `tests/test_eval_freeze.py` sẽ báo lỗi nếu code làm thay đổi nhãn RES hoặc thành phần các tập `dev`/`test`/`covered`/`covered_test`. Không sửa nhãn sau khi đã có kết quả thí nghiệm; nếu buộc phải sửa, tạo phiên bản mới (`eval_v2`), chạy lại **mọi** thí nghiệm và ghi rõ trong báo cáo.
+   - **Tách code hệ thống khỏi dữ liệu đánh giá.** Code của hệ thống RAG (`src/lawrag/chunking/`, `index/`, `retrieval/`, `generation/`, và `app/` nếu có) không được import `lawrag.data.res`, không đọc `RES.xlsx` hay các file `res_*.csv`, và không dùng các bảng làm sạch nhãn `NAMED_LAW_ALIASES`, `LAW_TITLE_VARIANTS` (các bảng này được xây bằng cách đọc đáp án RES, chỉ dùng cho phía đánh giá). Mọi bảng tra cứu hệ thống dùng lúc chạy (ví dụ tên luật → số hiệu cho E5) phải được tạo tự động từ kho văn bản `export_1`. Câu hỏi chỉ được đưa vào hệ thống qua runner đánh giá. `tests/test_system_boundary.py` kiểm tra quy tắc này.
+   - **Thống kê dùng để ra quyết định thiết kế** (độ dài đáp án → `max_new_tokens`, văn phong → *prompt*, ví dụ mẫu trong *prompt*) chỉ lấy từ các câu RES **không thuộc** `test` (`design_stats_excluding_test` trong `eda_summary.json`).
 
 3. **Kiểm chứng & Git**:
    - Chạy `.venv/bin/pytest` trước khi commit.

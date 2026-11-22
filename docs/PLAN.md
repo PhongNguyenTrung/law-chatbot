@@ -143,6 +143,7 @@ flowchart LR
 - RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 682/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.655/2.745 = 96,72%, ứng với 574 văn bản khác nhau).
 - **Độ phủ của kho văn bản**: chỉ có **15 văn bản** (tương ứng **75/2.745 câu hỏi = 2,73%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Khớp số hiệu thô cho 19 văn bản / 79 câu, nhưng số hiệu không có năm (`145/QĐ-TTg`…) và số hiệu UBND/HĐND bị dùng lại, nên phải kiểm tra năm/địa phương ban hành trong header (`match_citation`).
 - Tập đo Hit@k/MRR@k cho Retrieval: `res_covered.csv` (**69 câu**, loại các câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng, chỉ báo cáo cuối cùng cùng `test`. `dev` (100 câu) và `test` (200 câu) dùng cho đánh giá End-to-End QA.
+- **Đóng băng `eval_v1` trước E0**: nhãn RES và 4 tập được cố định ở `configs/eval_v1.json` (tag `eval-v1`). Code hệ thống không đọc RES; bảng tên luật → số hiệu cho E5 tạo từ kho văn bản. Thống kê thiết kế (độ dài, văn phong) lấy từ 2.545 câu không thuộc `test`.
 
 ### Giai đoạn 2 — Tái lập baseline & khung đánh giá
 - Port metrics **nguyên văn** từ baseline vào `eval/metrics.py`; thêm retrieval metrics (Hit@k, MRR, Recall@k theo số hiệu VB).

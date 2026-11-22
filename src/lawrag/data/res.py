@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import warnings
 from pathlib import Path
@@ -126,6 +128,28 @@ def save_splits(out_dir: str | Path | None = None, **kwargs) -> dict[str, Path]:
             stacklevel=2,
         )
     return written
+
+
+EVAL_MANIFEST = Path(__file__).resolve().parents[3] / "configs" / "eval_v1.json"
+_LABEL_COLUMNS = ("qid", "doc_ids", "all_doc_ids", "alias_doc_ids")
+
+
+def _sha256(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def eval_fingerprint(df: pd.DataFrame, splits: dict[str, pd.DataFrame]) -> dict:
+    """Fingerprint of the evaluation labels and split membership (see configs/eval_v1.json).
+
+    `labels_sha256` covers the cleaned citation labels of all RES rows; `splits` lists the qids
+    of every split. Any change to label cleaning or splitting changes this fingerprint.
+    """
+    labels = [[row[c] if c == "qid" else list(row[c]) for c in _LABEL_COLUMNS] for _, row in df.iterrows()]
+    return {
+        "n_questions": len(df),
+        "labels_sha256": _sha256([[int(r[0]), *r[1:]] for r in labels]),
+        "splits": {name: sorted(int(q) for q in part["qid"]) for name, part in sorted(splits.items())},
+    }
 
 
 def load_split(name: str, data_dir: str | Path | None = None) -> pd.DataFrame:
