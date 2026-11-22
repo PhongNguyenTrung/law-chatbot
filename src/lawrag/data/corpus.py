@@ -22,51 +22,79 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-# National Assembly laws present in export_1/ mapped from their canonical Vietnamese
-# title (lowercase NFC) to their official document number in the corpus.
+# National Assembly laws present in export_1/ mapped from their canonical title (lowercase NFC,
+# see `canonical_law_title`: no "năm" before the year) to their document number in the corpus.
+# Every target was checked against the title in the corpus file header.
 NAMED_LAW_ALIASES: dict[str, str] = {
     "bộ luật lao động 2019": "45/2019/QH14",
-    "bộ luật lao động năm 2019": "45/2019/QH14",
     "luật bảo hiểm xã hội 2024": "41/2024/QH15",
-    "luật bảo hiểm xã hội năm 2024": "41/2024/QH15",
     "luật bảo hiểm xã hội 2014": "58/2014/QH13",
-    "luật bảo hiểm xã hội năm 2014": "58/2014/QH13",
     "luật công đoàn 2024": "50/2024/QH15",
-    "luật công đoàn năm 2024": "50/2024/QH15",
     "luật công đoàn 2012": "12/2012/QH13",
     "luật việc làm 2013": "38/2013/QH13",
     "luật giáo dục 2015": "07/VBHN-VPQH",
-    "luật an toàn, vệ sinh lao động": "14/VBHN-VPQH",
+    # 14/VBHN-VPQH is NOT used: that number is shared by two corpus files (Luật ATVSLĐ 2024
+    # consolidation and Luật Người lao động đi làm việc ở nước ngoài 2023).
+    "luật an toàn, vệ sinh lao động 2015": "84/2015/QH13",
+    "luật an toàn, vệ sinh lao động": "84/2015/QH13",
+}
+
+# Different wordings of the same law title -> one canonical wording (lowercase, prefix match).
+LAW_TITLE_VARIANTS: dict[str, str] = {
+    "luật tổ chức tín dụng": "luật các tổ chức tín dụng",
+    "luật tổ chức các tín dụng": "luật các tổ chức tín dụng",
+    "luật ngân hàng nhà nước": "luật ngân hàng nhà nước việt nam",
 }
 
 VI_UPPER = "A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ"
 VI_LOWER = "a-zđàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ"
+_VI_VOWELS = "aàáảãạăằắẳẵặâầấẩẫậeèéẻẽẹêềếểễệiìíỉĩịoòóỏõọôồốổỗộơờớởỡợuùúủũụưừứửữựyỳýỷỹỵ"
+# Start of a Vietnamese syllable: optional initial consonant (cluster) followed by a vowel.
+_VI_SYLLABLE_START_RE = re.compile(rf"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnpqrstvx])?[{_VI_VOWELS}]")
 
-# Issuer segment of a document number: uppercase letters/digits starting with a letter
-# ("NĐ", "CP", "BLĐTBXH", "QH15"), plus the Prime Minister's "TTg" (only lowercase allowed).
-_ID_SEGMENT = r"(?:[A-ZĐ][A-ZĐ0-9]*TTg|TTg|[A-ZĐ][A-ZĐ0-9]*)"
-# The ID must end at a real boundary: not inside a word, not before "-<word>", but a glued
-# capitalised word is accepted ("TT-NHNNBổ sung" -> "TT-NHNN").
-_ID_END = rf"(?=$|[^\w-]|-(?!\w)|[{VI_UPPER}][{VI_LOWER}])"
+# Issuer segment of a document number: an uppercase run starting with a letter ("NĐ", "CP",
+# "BLĐTBXH", "QH15"), plus the Prime Minister's "TTg". Possessive (*+): the run is never cut
+# short by backtracking; a glued following word is split off in `_split_glued_word`.
+_ID_SEGMENT = r"[A-ZĐ][A-ZĐ0-9]*+(?:(?<=TT)g)?"
 DOC_NUMBER_RE = re.compile(
     r"(?i:Thông tư(?: liên tịch)?|Nghị định|Quyết định|Thông báo|Nghị quyết|Chỉ thị|Công điện|Văn bản hợp nhất|Hướng dẫn)"
     r"\s*(?i:số\s*)?"
-    rf"(\d{{1,5}}(?:/\d{{4}})?/{_ID_SEGMENT}(?:-{_ID_SEGMENT})*){_ID_END}"
+    rf"(\d{{1,5}}(?:/\d{{4}})?/{_ID_SEGMENT}(?:-{_ID_SEGMENT})*+)(?=([{VI_LOWER}]{{0,8}}))"
 )
 
+# Law cited by name + year. Commas are allowed inside the title only before a lowercase word
+# ("Luật An toàn, vệ sinh lao động 2015"), not between two laws ("Luật A, Luật B 2020").
 NAMED_LAW_RE = re.compile(
-    r"((?:Bộ luật|Luật)\s+[A-ZĐÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ]"
-    r"[^\n,;.;:()]{3,45}?\s+(?:năm\s+)?\d{4})"
+    rf"((?:Bộ luật|Luật)\s+[{VI_UPPER}](?:[^\n,;.:()]|,(?=\s*[{VI_LOWER}])){{3,45}}?\s+(?:năm\s+)?\d{{4}})"
 )
+
+
+def canonical_law_title(title: str) -> str:
+    """Lowercase canonical wording of a law title: no "năm"/"mới nhất" before the year, variants folded."""
+    low = re.sub(r"\s+", " ", unicodedata.normalize("NFC", title)).strip().lower()
+    low = re.sub(r"\s+mới nhất(?=(?:\s+năm)?\s+(?:19|20)\d\d$)", "", low)
+    low = re.sub(r"\s+năm\s+((?:19|20)\d\d)$", r" \1", low)
+    for variant, canon in LAW_TITLE_VARIANTS.items():
+        if low.startswith(variant + " ") and not low.startswith(canon):
+            low = canon + low[len(variant) :]
+    return low
+
+
+def _is_law_title(s: str) -> bool:
+    return s.lower().startswith(("luật ", "bộ luật "))
+
+
+def resolve_alias(raw: str) -> str | None:
+    """Corpus document number for a law title listed in NAMED_LAW_ALIASES, else None."""
+    s = unicodedata.normalize("NFC", str(raw)).strip()
+    return NAMED_LAW_ALIASES.get(canonical_law_title(s)) if _is_law_title(s) else None
 
 
 def normalize_doc_id(raw: str) -> str:
-    """Return canonical uppercase NFC document ID (resolving known named-law aliases)."""
-    s = unicodedata.normalize("NFC", str(raw)).strip()
-    s = re.sub(r"\s+", " ", s)
-    low = s.lower()
-    if low in NAMED_LAW_ALIASES:
-        return NAMED_LAW_ALIASES[low]
+    """Return canonical uppercase NFC document ID (resolving named-law aliases and title variants)."""
+    s = re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(raw))).strip()
+    if _is_law_title(s):
+        return resolve_alias(s) or canonical_law_title(s).upper()
     return s.upper()
 
 
@@ -92,19 +120,36 @@ def repair_truncated_ids(ids: list[str], candidates: list[str]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def extract_citations_from_text(text: str) -> list[str]:
-    """Extract canonical document IDs or named laws from a Vietnamese legal answer/question."""
+def _split_glued_word(doc_id: str, lower_tail: str) -> str:
+    """Handle an ID glued to the next word.
+
+    `TT-NHNNBước` -> the last capital starts the word "Bước" -> `TT-NHNN`.
+    `TT-NHNNngày` -> "Nngày" is not a Vietnamese syllable start -> keep `TT-NHNN`.
+    """
+    if lower_tail and doc_id[-1].isalpha() and doc_id[-2:-1].isalpha() and doc_id[-1] != "g":
+        if _VI_SYLLABLE_START_RE.match((doc_id[-1] + lower_tail).lower()):
+            return doc_id[:-1]
+    return doc_id
+
+
+def extract_citations_with_aliases(text: str) -> tuple[list[str], set[str]]:
+    """Canonical IDs cited in `text`, plus the subset produced by NAMED_LAW_ALIASES resolution."""
     s = unicodedata.normalize("NFC", str(text))
     found: list[str] = []
-    for m in DOC_NUMBER_RE.findall(s):
-        cid = normalize_doc_id(m)
-        if cid not in found:
-            found.append(cid)
-    for m in NAMED_LAW_RE.findall(s):
-        cid = normalize_doc_id(m)
-        if cid not in found:
-            found.append(cid)
-    return found
+    aliased: set[str] = set()
+    for raw_id, tail in DOC_NUMBER_RE.findall(s):
+        found.append(normalize_doc_id(_split_glued_word(raw_id, tail)))
+    for title in NAMED_LAW_RE.findall(s):
+        alias = resolve_alias(title)
+        if alias:
+            aliased.add(alias)
+        found.append(alias or normalize_doc_id(title))
+    return list(dict.fromkeys(found)), aliased
+
+
+def extract_citations_from_text(text: str) -> list[str]:
+    """Extract canonical document IDs or named laws from a Vietnamese legal answer/question."""
+    return extract_citations_with_aliases(text)[0]
 
 
 HEADER_CHARS = 1500
@@ -112,7 +157,6 @@ HEADER_NUMBER_RE = re.compile(r"Số\s*[:：]\s*([0-9][^\s,;]*/[^\s,;]+)")
 HEADER_DATE_YEAR_RE = re.compile(r"ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+((?:19|20)\d\d)", re.IGNORECASE)
 HEADER_PLACE_RE = re.compile(r"(?:TỈNH|THÀNH PHỐ)\s+([^\n\-–—*]+?)\s*(?:\n|-{2,}|\*|CỘNG HÒA|CỘNG HOÀ)")
 YEAR_IN_ID_RE = re.compile(r"/((?:19|20)\d\d)/")
-ALIAS_DOC_IDS = frozenset(NAMED_LAW_ALIASES.values())
 # Issuers whose document numbers are reused by every province (no province code in the ID).
 LOCAL_ISSUER_RE = re.compile(r"-(?:UBND|HĐND)\b|/(?:UBND|HĐND)\b")
 
@@ -202,14 +246,17 @@ def cited_years(doc_id: str, text: str) -> list[int]:
     return years
 
 
-def match_citation(doc_id: str, qa_text: str, docs_by_id: dict[str, list[CorpusDoc]]) -> list[CorpusDoc]:
+def match_citation(
+    doc_id: str, qa_text: str, docs_by_id: dict[str, list[CorpusDoc]], from_alias: bool = False
+) -> list[CorpusDoc]:
     """Corpus files that really are the document `doc_id` cited in `qa_text`.
 
     A document number alone is not unique:
     * IDs without a year (`145/QĐ-TTg`, `07/VBHN-VPQH`) are reused every year, so the year the
       QA text attaches to the citation must equal the issue year in the file header. If the QA
       text mentions the ID but never with a year, the match cannot be verified and is rejected.
-      A year-less ID absent from the text is trusted only if it comes from NAMED_LAW_ALIASES.
+      A year-less ID absent from the text is trusted only when `from_alias` says it was produced
+      by resolving a law title through NAMED_LAW_ALIASES (not merely equal to an alias value).
     * Local-government IDs (`47/2024/QĐ-UBND`) are reused by every province, so the issuing
       province from the file header must also appear in the QA text.
     """
@@ -221,7 +268,7 @@ def match_citation(doc_id: str, qa_text: str, docs_by_id: dict[str, list[CorpusD
         if mentioned:  # cited by number in the text -> its year must agree with the file header
             years = set(cited_years(doc_id, qa_text))
             candidates = [d for d in candidates if d.year is not None and d.year in years]
-        elif doc_id not in ALIAS_DOC_IDS:
+        elif not from_alias:
             # Not written in the text (e.g. an Excel ID spelled differently) and not from the
             # curated NAMED_LAW_ALIASES table -> the year cannot be checked.
             return []

@@ -5,6 +5,7 @@ from lawrag.data.corpus import (
     cited_years,
     drop_truncated_ids,
     extract_citations_from_text,
+    extract_citations_with_aliases,
     filename_to_doc_id,
     match_citation,
     normalize_doc_id,
@@ -20,7 +21,29 @@ def test_filename_to_doc_id():
 
 def test_named_law_alias_resolution():
     assert normalize_doc_id("Bộ luật Lao động 2019") == "45/2019/QH14"
+    assert normalize_doc_id("Bộ luật Lao động năm 2019") == "45/2019/QH14"
     assert normalize_doc_id("Luật Bảo hiểm xã hội 2024") == "41/2024/QH15"
+
+
+def test_named_law_variants_fold_to_one_id():
+    canon = "LUẬT CÁC TỔ CHỨC TÍN DỤNG 2024"
+    for title in (
+        "Luật Các tổ chức tín dụng 2024",
+        "Luật Các tổ chức tín dụng năm 2024",
+        "Luật Tổ chức tín dụng 2024",
+        "Luật tổ chức các tín dụng 2024",
+        "Luật các tổ chức tín dụng mới nhất năm 2024",
+    ):
+        assert normalize_doc_id(title) == canon
+    # an amending law is a different document
+    assert normalize_doc_id("Luật Các tổ chức tín dụng sửa đổi 2017") == "LUẬT CÁC TỔ CHỨC TÍN DỤNG SỬA ĐỔI 2017"
+
+
+def test_named_law_with_comma_in_title():
+    cites, aliased = extract_citations_with_aliases("Luật An toàn, vệ sinh lao động 2015 quy định")
+    assert cites == ["84/2015/QH13"] and aliased == {"84/2015/QH13"}
+    # a comma between two laws still separates them
+    assert extract_citations_from_text("Luật Doanh nghiệp, Luật Đầu tư 2020") == ["LUẬT ĐẦU TƯ 2020"]
 
 
 def test_extract_citations_from_text():
@@ -32,6 +55,8 @@ def test_extract_citations_from_text():
 
 def test_extract_citations_stops_at_id_boundary():
     assert extract_citations_from_text("Thông tư 40/2024/TT-NHNNBổ sung") == ["40/2024/TT-NHNN"]
+    assert extract_citations_from_text("Thông tư 50/2024/TT-NHNNngày 31/10") == ["50/2024/TT-NHNN"]
+    assert extract_citations_from_text("Quyết định 145/QĐ-TTgngày 1/2") == ["145/QĐ-TTG"]
     assert extract_citations_from_text("Thông tư 40/2024/TT-NHNN- Chuyển tiếp") == ["40/2024/TT-NHNN"]
     assert extract_citations_from_text("Quyết định 145/QĐ-TTg năm 2024") == ["145/QĐ-TTG"]
     assert extract_citations_from_text("Nghị định 52/2024 quy định") == []  # no issuer -> not an ID
@@ -64,10 +89,12 @@ def test_match_citation_rejects_same_number_other_year():
 
 
 def test_match_citation_trusts_year_in_id_and_aliases():
-    idx = {"14/2022/TT-NHNN": [_doc("14/2022/TT-NHNN", 2022)], "14/VBHN-VPQH": [_doc("14/VBHN-VPQH", 2017)]}
+    idx = {"14/2022/TT-NHNN": [_doc("14/2022/TT-NHNN", 2022)], "07/VBHN-VPQH": [_doc("07/VBHN-VPQH", 2015)]}
     assert match_citation("14/2022/TT-NHNN", "Thông tư 14/2022/TT-NHNN", idx)
-    # ID produced by NAMED_LAW_ALIASES, never written as a number in the text
-    assert match_citation("14/VBHN-VPQH", "Luật An toàn, vệ sinh lao động quy định", idx)
+    # ID produced by resolving "Luật Giáo dục 2015" through NAMED_LAW_ALIASES
+    assert match_citation("07/VBHN-VPQH", "Luật Giáo dục 2015 quy định", idx, from_alias=True)
+    # same ID from the Excel column, spelled differently in the answer -> not trusted
+    assert match_citation("07/VBHN-VPQH", "Văn bản hợp nhất 07/VBHN - VPQH năm 2013", idx) == []
 
 
 def test_match_citation_rejects_unwritten_non_alias_id():

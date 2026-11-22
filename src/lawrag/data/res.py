@@ -12,10 +12,11 @@ from lawrag.config import SEED, get_paths
 from lawrag.data.corpus import (
     build_corpus_docs_by_id,
     drop_truncated_ids,
-    extract_citations_from_text,
+    extract_citations_with_aliases,
     match_citation,
     normalize_doc_id,
     repair_truncated_ids,
+    resolve_alias,
 )
 
 # Original column names in RES.xlsx (sheet "Câu hỏi và câu trả lời")
@@ -38,7 +39,8 @@ def load_res(path: str | Path | None = None) -> pd.DataFrame:
     df["question"] = df["question"].astype(str).str.strip()
     df["answer"] = df["answer"].astype(str).str.strip()
     raw_excel = df["doc_ids"].fillna("").astype(str).map(_split_doc_ids)
-    text_cites = [extract_citations_from_text(f"{q}\n{a}") for q, a in zip(df["question"], df["answer"])]
+    extracted = [extract_citations_with_aliases(f"{q}\n{a}") for q, a in zip(df["question"], df["answer"])]
+    text_cites = [cites for cites, _ in extracted]
     # Excel IDs, normalised; truncated ones (`11/2023/QĐ-TT`, `03/2025/TT`) repaired from the text.
     df["doc_ids"] = [
         drop_truncated_ids(repair_truncated_ids([normalize_doc_id(d) for d in ids], cites))
@@ -47,17 +49,29 @@ def load_res(path: str | Path | None = None) -> pd.DataFrame:
     df["all_doc_ids"] = [
         drop_truncated_ids(list(dict.fromkeys(ids + cites))) for ids, cites in zip(df["doc_ids"], text_cites)
     ]
+    # IDs produced by resolving a law title through NAMED_LAW_ALIASES (Excel or text): only these
+    # may skip the issue-year check in `match_citation`.
+    df["alias_doc_ids"] = [
+        sorted(aliased | {a for a in map(resolve_alias, raw) if a})
+        for (_, aliased), raw in zip(extracted, raw_excel)
+    ]
     try:
         docs_by_id = build_corpus_docs_by_id(get_paths().corpus_dir)
     except FileNotFoundError:
         df["in_corpus"] = False
     else:
         df["in_corpus"] = [
-            any(match_citation(i, f"{q}\n{a}", docs_by_id) for i in ids)
-            for ids, q, a in zip(df["all_doc_ids"], df["question"], df["answer"])
+            bool(verified_doc_ids(ids, f"{q}\n{a}", docs_by_id, aliased))
+            for ids, q, a, aliased in zip(df["all_doc_ids"], df["question"], df["answer"], df["alias_doc_ids"])
         ]
     df.insert(0, "qid", range(len(df)))
     return df
+
+
+def verified_doc_ids(ids: list[str], qa_text: str, docs_by_id: dict, alias_ids) -> set[str]:
+    """IDs of `ids` whose cited document is verifiably in the corpus (see `match_citation`)."""
+    alias_ids = set(alias_ids)
+    return {i for i in ids if match_citation(i, qa_text, docs_by_id, from_alias=i in alias_ids)}
 
 
 NO_DOC_ID = "Không trích xuất được"  # placeholder in RES when no reference could be extracted
@@ -98,6 +112,7 @@ def save_splits(out_dir: str | Path | None = None, **kwargs) -> dict[str, Path]:
         part.assign(
             doc_ids=part["doc_ids"].map("|".join),
             all_doc_ids=part["all_doc_ids"].map("|".join),
+            alias_doc_ids=part["alias_doc_ids"].map("|".join),
         ).to_csv(p, index=False)
         written[name] = p
     if not any(name in splits for name in COVERED_SPLITS):
@@ -116,7 +131,7 @@ def save_splits(out_dir: str | Path | None = None, **kwargs) -> dict[str, Path]:
 def load_split(name: str, data_dir: str | Path | None = None) -> pd.DataFrame:
     p = Path(data_dir or get_paths().processed) / f"res_{name}.csv"
     df = pd.read_csv(p)
-    for col in ("doc_ids", "all_doc_ids"):
+    for col in ("doc_ids", "all_doc_ids", "alias_doc_ids"):
         if col in df.columns:
             df[col] = df[col].fillna("").map(lambda s: [x for x in str(s).split("|") if x])
     return df

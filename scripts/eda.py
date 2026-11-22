@@ -25,8 +25,8 @@ import numpy as np
 import pandas as pd
 
 from lawrag.config import PROJECT_ROOT, get_paths
-from lawrag.data.corpus import build_corpus_docs_by_id, filename_to_doc_id, match_citation, normalize_doc_id
-from lawrag.data.res import load_res, load_split
+from lawrag.data.corpus import YEAR_IN_ID_RE, build_corpus_docs_by_id, filename_to_doc_id, load_corpus_docs, normalize_doc_id
+from lawrag.data.res import load_res, load_split, verified_doc_ids
 
 # Article heading: "Điều 5." / "ĐIỀU 5:" at the start of a line. Case-sensitive and the number
 # must be followed by "." or ":" so wrapped in-text references ("...tại\nĐiều 5 Nghị định này",
@@ -89,6 +89,9 @@ def analyze_corpus(corpus_dir: Path) -> dict:
     total_bytes = 0
     n_qd_ubnd = 0
     nhnn_years: Counter = Counter()
+    # Issue year: the year in the document number if any, else the header date
+    # ("ngày .. tháng .. năm YYYY") - the same rule `match_citation` uses for coverage.
+    header_year = {d.filename: d.year for d in load_corpus_docs(corpus_dir)}
 
     for fname in files:
         nfc_name = unicodedata.normalize("NFC", fname)
@@ -110,7 +113,8 @@ def analyze_corpus(corpus_dir: Path) -> dict:
         else:
             baseline_chunk_count += 1 + int(np.ceil((norm_len - 2000) / 1950))
 
-        yr = extract_year_from_id_or_text(did, txt[:1000])
+        m_year = YEAR_IN_ID_RE.search(did)
+        yr = int(m_year.group(1)) if m_year else header_year.get(nfc_name)
         if yr and 1980 <= yr <= 2026:
             years[yr] += 1
         if "/QĐ-UBND" in did:
@@ -227,11 +231,9 @@ def analyze_res(df: pd.DataFrame, docs_by_id: dict) -> dict:
     qa_texts = (df["question"] + "\n" + df["answer"]).tolist()
     excel_ids = [[normalize_doc_id(i) for i in ids] for ids in df["doc_ids"]]
 
-    def _verified(ids: list[str], text: str) -> set[str]:
-        return {i for i in ids if match_citation(i, text, docs_by_id)}
-
-    verified_excel = [_verified(ids, t) for ids, t in zip(excel_ids, qa_texts)]
-    verified_all = [_verified(ids, t) for ids, t in zip(df["all_doc_ids"], qa_texts)]
+    aliases = df["alias_doc_ids"].tolist()
+    verified_excel = [verified_doc_ids(ids, t, docs_by_id, al) for ids, t, al in zip(excel_ids, qa_texts, aliases)]
+    verified_all = [verified_doc_ids(ids, t, docs_by_id, al) for ids, t, al in zip(df["all_doc_ids"], qa_texts, aliases)]
     explicit_hits_raw = sum(any(i in docs_by_id for i in ids) for ids in excel_ids)
     all_hits_raw = sum(any(i in docs_by_id for i in ids) for ids in df["all_doc_ids"])
     explicit_hits = sum(bool(v) for v in verified_excel)
@@ -448,7 +450,8 @@ def main() -> None:
             "with_excel_doc_id": int((sdf["doc_ids"].str.len() > 0).sum()),
             "with_any_citation": int((sdf["all_doc_ids"].str.len() > 0).sum()),
             "in_corpus_any_citation": sum(
-                any(match_citation(i, t, docs_by_id) for i in ids) for ids, t in zip(sdf["all_doc_ids"], texts)
+                bool(verified_doc_ids(ids, t, docs_by_id, al))
+                for ids, t, al in zip(sdf["all_doc_ids"], texts, sdf["alias_doc_ids"])
             ),
         }
 

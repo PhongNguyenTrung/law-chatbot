@@ -12,7 +12,7 @@ Trong hệ thống Baseline (`Baseline.ipynb`), toàn bộ 16.439 tệp văn b�
 
 Phân tích dữ liệu (EDA) ở Giai đoạn 1 chỉ ra 3 lỗi nghiêm trọng của cách làm này:
 1. **Hiện tượng cắt cụt ngầm (Silent Truncation):** Mô hình embedding `keepitreal/vietnamese-sbert` (dựa trên PhoBERT) có chiều dài ngữ cảnh tối đa chỉ **256 subword tokens** (~160–180 từ tiếng Việt). Trong khi đó, một đoạn 2.000 ký tự chứa ~420–450 từ. Do đó **hơn 60% nội dung phía sau của mỗi chunk bị bộ tokenizer cắt bỏ hoàn toàn** trước khi tính vector.
-2. **Phá vỡ đơn vị ngữ nghĩa pháp lý:** Có **76,44%** (12.566/16.439) văn bản có cấu trúc *"Điều X."* (tổng cộng 87.578 Điều) và **81,03%** có cấu trúc Khoản, nhưng **96,80%** tệp bị ngắt dòng cứng (`\n`) ngay giữa câu chữ thường. Việc xoá toàn bộ `\n` và cắt cố định 2.000 ký tự làm một Điều luật bị xé lẻ hoặc ghép lẫn lộn nhiều Điều không liên quan vào chung một vector.
+2. **Phá vỡ đơn vị ngữ nghĩa pháp lý:** Có **73,34%** (12.057/16.439) văn bản có tiêu đề *"Điều X."* (tổng cộng 80.210 Điều) và **81,03%** có cấu trúc Khoản, nhưng **96,79%** tệp bị ngắt dòng cứng (`\n`) ngay giữa cụm từ. Việc xoá toàn bộ `\n` và cắt cố định 2.000 ký tự làm một Điều luật bị xé lẻ hoặc ghép lẫn lộn nhiều Điều không liên quan vào chung một vector.
 3. **Mất ngữ cảnh nguồn (Context Orphanage):** Khi một chunk nằm ở giữa văn bản (ví dụ *"Điều 17. Hệ thống giám sát..."*), bản thân đoạn chữ đó không chứa số hiệu văn bản (`50/2024/TT-NHNN`). Vì Baseline không lưu metadata, cả bộ truy hồi lẫn LLM đều không biết Điều 17 này thuộc văn bản nào.
 
 ---

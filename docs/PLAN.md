@@ -19,7 +19,7 @@
 2. **Chunk quá dài so với embedding**: 2000 ký tự (~400–500 từ) trong khi vietnamese-sbert chỉ nhận tối đa ~256 token → phần lớn chunk bị **cắt cụt khi embed**.
 3. **Embedding yếu**, chỉ dense search, không có BM25/hybrid, không rerank.
 4. **LLM là base model** (không phải instruct/chat), `HuggingFacePipeline` mặc định trả về cả prompt (`return_full_text`), `max_new_tokens=256` quá ngắn.
-5. **Prompt yêu cầu "trả lời ngắn gọn"** trong khi đáp án chuẩn rất dài → bị phạt bởi BLEU brevity penalty, Token Overlap, ROUGE-L recall.
+5. **Prompt yêu cầu "trả lời ngắn gọn"** trong khi đáp án chuẩn dài trung bình 351 từ → bị phạt bởi BLEU brevity penalty, Token Overlap, ROUGE-L recall.
 
 **Đặc điểm RES dataset (thống kê nhanh):**
 - 2.745 câu hỏi; câu hỏi trung bình ~31 từ; **đáp án trung bình ~351 từ (median 308, max 2.084)**.
@@ -140,8 +140,8 @@ flowchart LR
 
 ### Giai đoạn 1 — EDA (phục vụ mục báo cáo 1đ) ✅ (21/11)
 - Corpus (16.439 file): trung bình 4.188 từ (median 2.578, max 174.697); 73,34% có tiêu đề "Điều X." (80.210 Điều), 96,79% bị ngắt dòng cứng giữa cụm từ; 53,5% là Quyết định (QĐ).
-- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 644/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.617/2.745 = 95,34%, ứng với 583 văn bản khác nhau).
-- **Phát hiện quan trọng về Độ phủ (Corpus Coverage)**: chỉ có **14 văn bản** (tương ứng **75/2.745 câu hỏi = 2,73%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Khớp số hiệu thô cho 18 văn bản / 79 câu, nhưng số hiệu không có năm (`145/QĐ-TTg`…) và số hiệu UBND/HĐND bị dùng lại, nên phải kiểm tra năm/địa phương ban hành trong header (`match_citation`).
+- RES (2.745 câu): câu hỏi trung bình 30,6 từ, đáp án trung bình 350,9 từ (78,91% > 200 từ); 92,24% trích dẫn Điều; khôi phục được căn cứ pháp lý cho 682/772 câu bị thiếu nhãn ở cột Excel (nâng tổng số câu có nhãn lên 2.655/2.745 = 96,72%, ứng với 574 văn bản khác nhau).
+- **Độ phủ của kho văn bản**: chỉ có **15 văn bản** (tương ứng **75/2.745 câu hỏi = 2,73%**) trong RES có mặt trong `export_1` do sự lệch phân bố lĩnh vực/thời gian (RES tập trung vào Thông tư NHNN & Luật TCTD 2024–2025 chưa được crawl vào `export_1`). Khớp số hiệu thô cho 19 văn bản / 79 câu, nhưng số hiệu không có năm (`145/QĐ-TTg`…) và số hiệu UBND/HĐND bị dùng lại, nên phải kiểm tra năm/địa phương ban hành trong header (`match_citation`).
 - Tập đo Hit@k/MRR@k cho Retrieval: `res_covered.csv` (**69 câu**, loại các câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng, chỉ báo cáo cuối cùng cùng `test`. `dev` (100 câu) và `test` (200 câu) dùng cho đánh giá End-to-End QA.
 
 ### Giai đoạn 2 — Tái lập baseline & khung đánh giá
