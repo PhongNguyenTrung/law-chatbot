@@ -150,7 +150,7 @@ def _sha256(obj) -> str:
 
 
 def eval_fingerprint(df: pd.DataFrame, splits: dict[str, pd.DataFrame]) -> dict:
-    """Fingerprint of the evaluation labels and split membership (see configs/eval_v1.json).
+    """Fingerprint of the evaluation labels and split membership (see configs/<EVAL_VERSION>.json).
 
     `labels_sha256` covers the cleaned citation labels of all RES rows; `splits` lists the qids
     of every split. Any change to label cleaning or splitting changes this fingerprint.

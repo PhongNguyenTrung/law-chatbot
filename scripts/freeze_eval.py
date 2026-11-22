@@ -2,8 +2,8 @@
 
 Run once, after label cleaning is final and BEFORE any system (E0...) is evaluated. The
 manifest is committed; `tests/test_eval_freeze.py` fails if later code changes the labels or
-the split membership. Changing them afterwards requires a new version (eval_v2) and rerunning
-every experiment. Bump `EVAL_VERSION` in `lawrag/data/res.py` for a new version.
+the split membership. Changing them afterwards requires a new version (bump `EVAL_VERSION` in
+`lawrag/data/res.py`, e.g. to eval_v3, then run this script) and rerunning every experiment.
 
 Usage: python scripts/freeze_eval.py [--force]
 """

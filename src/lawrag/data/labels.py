@@ -27,6 +27,7 @@ from lawrag.data.corpus import (
     VI_UPPER,
     YEAR_IN_ID_RE,
     CorpusDoc,
+    corpus_law_numbers,
     extract_doc_numbers,
     normalize_number,
 )
@@ -117,15 +118,25 @@ def repair_truncated_ids(ids: list[str], candidates: list[str]) -> list[str]:
 def _law_title_id(title: str) -> tuple[str, bool]:
     """ID for a NAMED_LAW_RE match and whether it came from NAMED_LAW_ALIASES.
 
-    If a known law starts inside the match ("Luật Việc làm và Bộ luật Lao động 2019"), the year
-    belongs to that inner law, so the inner alias is used instead of the merged title.
+    When another law starts inside the match, the year belongs to that inner law:
+    * a known inner law is used ("Luật Việc làm và Bộ luật Lao động 2019" -> 45/2019/QH14);
+    * after " và ", the inner title is used ("Luật Việc làm và Luật Đất đai 2024" -> Luật Đất đai
+      2024), except for amending laws, whose title names other laws ("Luật Cán bộ, công chức và
+      Luật Viên chức sửa đổi 2019", "Luật Sửa đổi Bộ luật Hình sự 2017").
     """
-    for m in _INNER_LAW_RE.finditer(title):
+    inner = list(_INNER_LAW_RE.finditer(title))
+    for m in inner:
         alias = resolve_alias(title[m.start() + 1 :])
         if alias:
             return alias, True
     alias = resolve_alias(title)
-    return (alias, True) if alias else (normalize_doc_id(title), False)
+    if alias:
+        return alias, True
+    if "sửa đổi" not in title.lower():
+        for m in reversed(inner):
+            if title[: m.start()].endswith(" và") or title[: m.start() + 1].endswith(" và "):
+                return normalize_doc_id(title[m.start() + 1 :]), False
+    return normalize_doc_id(title), False
 
 
 def extract_citations_with_aliases(text: str) -> tuple[list[str], set[str]]:
@@ -150,14 +161,14 @@ def law_number_names(texts) -> dict[str, str]:
     """Law number -> canonical law title, from "Luật X số N/YYYY/QHxx" written in `texts`.
 
     Used to give one ID to a law cited by number in one place and by name elsewhere. Numbers of
-    laws in the corpus (NAMED_LAW_ALIASES targets) keep their number.
+    laws that have a file in the corpus keep their number, since coverage is looked up by number.
     """
     seen: dict[str, Counter] = {}
     for text in texts:
         for title, number, year in LAW_NAME_NUMBER_RE.findall(unicodedata.normalize("NFC", str(text))):
             number = normalize_number(number)
             name = _law_title_id(f"{title} {year}")[0]
-            if number not in ALIAS_TARGETS and name != number:
+            if number not in ALIAS_TARGETS and number not in corpus_law_numbers() and name != number:
                 seen.setdefault(number, Counter())[name] += 1
     return {number: names.most_common(1)[0][0] for number, names in seen.items()}
 
@@ -220,5 +231,7 @@ def match_citation(
             return []
     if LOCAL_ISSUER_RE.search(doc_id):
         text = _norm_place(qa_text)
-        candidates = [d for d in candidates if d.place and _norm_place(d.place) in text]
+        candidates = [
+            d for d in candidates if d.place and re.search(rf"(?<!\w){re.escape(_norm_place(d.place))}(?!\w)", text)
+        ]
     return candidates

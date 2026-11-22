@@ -40,7 +40,7 @@ dev = ["pytest>=8", "jupyter", "ipykernel"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"lawrag.data" = ["issuer_codes.txt"]
+"lawrag.data" = ["issuer_codes.txt", "corpus_law_numbers.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

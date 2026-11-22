@@ -1,5 +1,5 @@
 # Issuer-code segments of document numbers ("NHNN", "CP", "TTG", "BLĐTBXH", ...), one per line.
-# Generated from export_1/ filenames and header "Số:" fields by scripts/build_issuer_codes.py.
+# Generated from export_1/ filenames and header "Số:" fields by scripts/build_corpus_lists.py.
 # Derived from the CORPUS only (not RES), so system code may use it.
 A11
 ATLĐ

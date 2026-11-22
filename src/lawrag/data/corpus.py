@@ -28,24 +28,38 @@ _VI_VOWELS = "aàáảãạăằắẳẵặâầấẩẫậeèéẻẽẹêề
 # Start of a Vietnamese syllable: optional initial consonant (cluster) followed by a vowel.
 _VI_SYLLABLE_START_RE = re.compile(rf"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdđghklmnpqrstvx])?[{_VI_VOWELS}]")
 
+# Corpus-derived lists, committed so results do not depend on the corpus being present
+# (regenerate with scripts/build_corpus_lists.py).
 ISSUER_CODES_FILE = Path(__file__).with_name("issuer_codes.txt")
+CORPUS_LAW_NUMBERS_FILE = Path(__file__).with_name("corpus_law_numbers.txt")
+
+
+def _read_list(path: Path) -> frozenset[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return frozenset(line.strip() for line in lines if line.strip() and not line.startswith("#"))
 
 
 @lru_cache(maxsize=1)
 def issuer_codes() -> frozenset[str]:
     """Issuer-code segments seen in corpus document numbers (uppercase)."""
-    lines = ISSUER_CODES_FILE.read_text(encoding="utf-8").splitlines()
-    return frozenset(line.strip() for line in lines if line.strip() and not line.startswith("#"))
+    return _read_list(ISSUER_CODES_FILE)
+
+
+@lru_cache(maxsize=1)
+def corpus_law_numbers() -> frozenset[str]:
+    """National Assembly law numbers ("45/2019/QH14") that have a file in the corpus."""
+    return _read_list(CORPUS_LAW_NUMBERS_FILE)
 
 
 # Issuer segment of a document number: an uppercase run starting with a letter ("NĐ", "CP",
-# "BLĐTBXH", "QH15"), plus the Prime Minister's "TTg". Possessive (*+): the run is never cut
-# short by backtracking; a glued following word is split off in `split_glued_word`.
-_ID_SEGMENT = r"[A-ZĐ][A-ZĐ0-9]*+(?:(?<=TT)g)?"
+# "BLĐTBXH", "QH15"), plus the Prime Minister's "TTg". The lookahead `(?![A-ZĐ0-9])` keeps the
+# run from being cut short by backtracking (same effect as a possessive `*+`, which needs
+# Python 3.11); a glued following word is split off in `split_glued_word`.
+_ID_SEGMENT = r"[A-ZĐ][A-ZĐ0-9]*(?![A-ZĐ0-9])(?:(?<=TT)g)?"
 DOC_NUMBER_RE = re.compile(
     r"(?i:Thông tư(?: liên tịch)?|Nghị định|Quyết định|Thông báo|Nghị quyết|Chỉ thị|Công điện|Văn bản hợp nhất|Hướng dẫn)"
     r"\s*(?i:số\s*)?"
-    rf"(\d{{1,5}}(?:/\d{{4}})?/{_ID_SEGMENT}(?:-{_ID_SEGMENT})*+)(?=([{VI_LOWER}]{{0,8}}))"
+    rf"(\d{{1,5}}(?:/\d{{4}})?/{_ID_SEGMENT}(?:-{_ID_SEGMENT})*)(?=([{VI_LOWER}]{{0,8}}))"
 )
 # National Assembly law numbers are unambiguous wherever they appear ("... số 47/2010/QH12").
 LAW_NUMBER_RE = re.compile(r"(?<![\w/])(\d{1,5}/\d{4}/QH\d{1,2})(?![\w/])")

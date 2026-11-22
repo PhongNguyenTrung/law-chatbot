@@ -47,11 +47,22 @@ def test_two_laws_are_not_merged():
         assert extract_citations_with_aliases(text) == (["45/2019/QH14"], {"45/2019/QH14"})
 
 
+def test_laws_joined_by_va_are_split_except_amending_laws():
+    assert extract_citations_from_text("theo Luật Việc làm và Luật Đất đai 2024 quy định") == ["LUẬT ĐẤT ĐAI 2024"]
+    assert extract_citations_from_text("Luật Cán bộ, công chức và Luật Viên chức sửa đổi 2019") == [
+        "LUẬT CÁN BỘ, CÔNG CHỨC VÀ LUẬT VIÊN CHỨC SỬA ĐỔI 2019"
+    ]
+    assert extract_citations_from_text("Luật Hôn nhân và gia đình 2014") == ["LUẬT HÔN NHÂN VÀ GIA ĐÌNH 2014"]
+
+
 def test_law_number_gets_the_law_name():
     texts = ["Luật Tổ chức chính quyền địa phương 2025 số 72/2025/QH15 quy định"]
     assert law_number_names(texts) == {"72/2025/QH15": "LUẬT TỔ CHỨC CHÍNH QUYỀN ĐỊA PHƯƠNG 2025"}
-    # numbers of laws that are in the corpus keep their number
+    # numbers of laws that are in the corpus keep their number (alias target or not)
     assert law_number_names(["Bộ luật Lao động số 45/2019/QH14"]) == {}
+    assert law_number_names(["Luật Đấu thầu 2023 số 22/2023/QH15", "Luật Nhà ở 2020 số 99/2023/QH15"]) == {
+        "22/2023/QH15": "LUẬT ĐẤU THẦU 2023"
+    }
 
 
 def test_named_law_with_comma_in_title():
@@ -142,8 +153,30 @@ def test_match_citation_local_issuer_hyphenated_province():
     assert match_citation("5/2024/QĐ-UBND", "Quyết định 5/2024/QĐ-UBND tỉnh Bà Rịa–Vũng Tàu", idx)
 
 
+def test_match_citation_place_is_a_whole_token():
+    idx = {"1/2024/QĐ-UBND": [_doc("1/2024/QĐ-UBND", 2024, "QUẬN 1")]}
+    assert match_citation("1/2024/QĐ-UBND", "Quyết định 1/2024/QĐ-UBND của UBND quận 10", idx) == []
+    assert match_citation("1/2024/QĐ-UBND", "Quyết định 1/2024/QĐ-UBND của UBND quận 1.", idx)
+
+
 def test_match_citation_local_issuer_needs_province():
     idx = {"47/2024/QĐ-UBND": [_doc("47/2024/QĐ-UBND", 2024, "BẮC NINH"), _doc("47/2024/QĐ-UBND", 2024, "HÀ NAM")]}
     hits = match_citation("47/2024/QĐ-UBND", "Quyết định 47/2024/QĐ-UBND của UBND tỉnh Hà Nam", idx)
     assert [d.place for d in hits] == ["HÀ NAM"]
     assert match_citation("47/2024/QĐ-UBND", "Quyết định 47/2024/QĐ-UBND", idx) == []
+
+
+def test_no_regex_features_newer_than_python_310():
+    """pyproject allows Python 3.10: possessive quantifiers and atomic groups need 3.11."""
+    import re
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "lawrag"
+    pattern = re.compile(r"[*+?}]\+|\(\?>")
+    offenders = []
+    for py in src.rglob("*.py"):
+        for no, line in enumerate(py.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if pattern.search(code):
+                offenders.append(f"{py.name}:{no}: {line.strip()}")
+    assert not offenders, "\n".join(offenders)
