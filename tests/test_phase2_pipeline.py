@@ -313,7 +313,7 @@ def test_e2e_uses_context_metrics_over_labeled_rows_and_guards_config(tmp_path: 
         run({**cfg, "generation": {"max_new_tokens": 512}})
 
 
-def test_e2e_resume_without_chunk_metadata_rescores_with_same_rule(tmp_path: Path, monkeypatch):
+def test_e2e_resume_regenerates_rows_without_chunk_metadata(tmp_path: Path, monkeypatch):
     import pandas as pd
     import lawrag.eval.runner as runner_mod
 
@@ -323,18 +323,108 @@ def test_e2e_resume_without_chunk_metadata_rescores_with_same_rule(tmp_path: Pat
     )
     monkeypatch.setattr(runner_mod, "load_split", lambda _name: fake_df)
     wrong_year = Chunk(chunk_id=0, doc_id=target, filename="145_QĐ-TTg.txt", text="", year=2016)
+    calls = {"gen": 0}
+
+    def gen(_q, _c):
+        calls["gen"] += 1
+        return "x"
 
     def run():
         return evaluate_e2e(
-            "OLD", "dev", lambda _q, _k: [(wrong_year, 0.0)], lambda _q, _c: "x",
+            "OLD", "dev", lambda _q, _k: [(wrong_year, 0.0)], gen,
             top_k=5, results_dir=tmp_path, metric_embedder=_DummyEmbedder("dummy"),
         )
 
-    first = run()
-    assert first["ctx_Hit@5"] == 0.0
-    # Simulate an old checkpoint row that only kept doc ids
+    assert run()["ctx_Hit@5"] == 0.0
     pred_csv = tmp_path / "OLD_dev_predictions.csv"
     old = pd.read_csv(pred_csv)
     old["retrieved_chunks_json"] = ""
     old.to_csv(pred_csv, index=False)
     assert run()["ctx_Hit@5"] == 0.0
+    assert calls["gen"] == 2  # the unreadable row was regenerated, not rescored with another rule
+
+
+def _one_question(monkeypatch, qid=7):
+    import pandas as pd
+    import lawrag.eval.runner as runner_mod
+
+    df = pd.DataFrame({"qid": [qid], "question": ["Hỏi?"], "answer": ["Đáp"], "doc_ids": [[]], "all_doc_ids": [[]]})
+    monkeypatch.setattr(runner_mod, "load_split", lambda _name: df)
+
+
+def test_e2e_refuses_checkpoint_without_meta_or_with_other_index(tmp_path: Path, monkeypatch):
+    _one_question(monkeypatch)
+    chunk = Chunk(chunk_id=0, doc_id="1/2020/TT-BTC", filename="a.txt", text="")
+
+    def run(prov):
+        return evaluate_e2e(
+            "PROV", "dev", lambda _q, _k: [(chunk, 0.0)], lambda _q, _c: "x",
+            top_k=5, results_dir=tmp_path, metric_embedder=_DummyEmbedder("dummy"), provenance=prov,
+        )
+
+    run({"chunks_fingerprint": "aaa", "chunker_version": 2})
+    run({"chunks_fingerprint": "aaa", "chunker_version": 2})  # same provenance resumes
+    with pytest.raises(RuntimeError):
+        run({"chunks_fingerprint": "bbb", "chunker_version": 3})
+    (tmp_path / "PROV_dev_predictions.csv.meta.json").unlink()
+    with pytest.raises(RuntimeError):
+        run({"chunks_fingerprint": "aaa", "chunker_version": 2})
+
+
+def test_e2e_seeds_each_question_with_seed_plus_qid(tmp_path: Path, monkeypatch):
+    import random
+
+    _one_question(monkeypatch, qid=7)
+    chunk = Chunk(chunk_id=0, doc_id="1/2020/TT-BTC", filename="a.txt", text="")
+    seen = []
+    evaluate_e2e(
+        "SEED", "dev", lambda _q, _k: [(chunk, 0.0)], lambda _q, _c: seen.append(random.random()) or "x",
+        top_k=5, results_dir=tmp_path, config_dict={"seed": 42}, metric_embedder=_DummyEmbedder("dummy"),
+    )
+    random.seed(42 + 7)
+    assert seen == [random.random()]
+
+
+def test_generator_flags_are_independent_and_match_baseline_config():
+    import yaml
+
+    from lawrag.generation.llm import HuggingFaceGenerator
+
+    cfg = yaml.safe_load(Path("configs/e0_baseline.yaml").read_text(encoding="utf-8"))["generation"]
+    g = HuggingFaceGenerator.from_config(cfg)
+    # Effective generation config of Baseline.ipynb (transformers text-generation pipeline defaults)
+    assert (g.max_new_tokens, g.do_sample, g.temperature, g.top_k, g.top_p, g.dtype) == (256, True, 0.7, 50, 1.0, "float32")
+
+    class FakeTok:
+        def apply_chat_template(self, messages, tokenize, add_generation_prompt):
+            return "<chat>" + "|".join(m["role"] + ":" + m["content"] for m in messages)
+
+    chunks = [Chunk(chunk_id=0, doc_id="50/2024/TT-NHNN", filename="x.txt", text="nội dung")]
+    for style, chat in (("baseline", False), ("baseline", True), ("legal", False), ("legal", True)):
+        gen = HuggingFaceGenerator(prompt_style=style, use_chat_template=chat)
+        gen._model, gen._tokenizer = object(), FakeTok()  # skip model loading
+        text = gen.build_prompt_text("Câu hỏi?", chunks)
+        assert text.startswith("<chat>") == chat
+        assert ("Trả lời ngắn gọn và chính xác nhất có thể:" in text) == (style == "baseline")
+    base = HuggingFaceGenerator(prompt_style="baseline", use_chat_template=False)
+    base._model, base._tokenizer = object(), FakeTok()
+    assert base.build_prompt_text("Câu hỏi?", chunks) == format_baseline_prompt("Câu hỏi?", chunks)
+
+
+def test_ranked_document_keys_match_scoring_dedup():
+    from lawrag.eval.retrieval_metrics import ranked_document_keys
+
+    a = Chunk(chunk_id=0, doc_id="47/2024/QĐ-UBND", filename="47_2024_QĐ-UBND.txt", text="", year=2024, place="Bắc Ninh")
+    b = Chunk(chunk_id=1, doc_id="47/2024/QĐ-UBND", filename="47_2024_QĐ-UBND_1.txt", text="", year=2024, place="Hà Nội")
+    keys = ranked_document_keys([a, b], ["47/2024/QĐ-UBND"], qa_text="Quyết định 47/2024/QĐ-UBND của tỉnh Bắc Ninh")
+    assert keys == [("47/2024/QĐ-UBND", "47/2024/QĐ-UBND"), ("47/2024/QĐ-UBND::47_2024_QĐ-UBND_1.txt", None)]
+
+
+def test_chunks_fingerprint_changes_with_corpus():
+    from lawrag.index.dense_faiss import chunks_fingerprint
+
+    c1 = [Chunk(chunk_id=0, doc_id="a", filename="a.txt", text="x"), Chunk(chunk_id=1, doc_id="b", filename="b.txt", text="y")]
+    c2 = [Chunk(chunk_id=0, doc_id="a", filename="a.txt", text="x"), Chunk(chunk_id=1, doc_id="c", filename="c.txt", text="y")]
+    assert chunks_fingerprint(c1) == chunks_fingerprint(list(c1))
+    assert chunks_fingerprint(c1) != chunks_fingerprint(c2)
+    assert chunks_fingerprint(c1[:1]) != chunks_fingerprint(c1)

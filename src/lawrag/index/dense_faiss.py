@@ -11,6 +11,7 @@ Why this is 5-10x faster than `Baseline.ipynb`:
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -18,6 +19,17 @@ import numpy as np
 
 from lawrag.chunking.fixed_size import CHUNKER_VERSION, Chunk
 from lawrag.config import get_paths
+
+
+def chunks_fingerprint(chunks: list[Chunk]) -> str:
+    """Hash of (filename, text) for every chunk in order: any change in corpus or chunking changes it."""
+    h = hashlib.sha256()
+    for c in chunks:
+        h.update(c.filename.encode("utf-8"))
+        h.update(b"\0")
+        h.update(c.text.encode("utf-8"))
+        h.update(b"\n")
+    return h.hexdigest()[:16]
 
 
 class DenseFaissIndex:
@@ -37,6 +49,7 @@ class DenseFaissIndex:
         self._encoder = None
         self.index = None
         self.chunks: list[Chunk] = []
+        self.chunks_fingerprint: str | None = None
 
     def _get_encoder(self):
         if self._encoder is None:
@@ -81,21 +94,26 @@ class DenseFaissIndex:
         for start in range(0, n, shard_size):
             end = min(start + shard_size, n)
             shard_file = shard_dir / f"emb_{start:07d}_{end:07d}.npy" if shard_dir else None
-            if shard_file and shard_file.exists():
+            # A shard is reused only if it was encoded from exactly these chunks (and this encoder setup).
+            shard_fp = chunks_fingerprint(self.chunks[start:end]) + f"|{self.embedding_model}|ne{int(self.normalize_embeddings)}"
+            fp_file = shard_file.with_suffix(".fingerprint") if shard_file else None
+            vecs = None
+            if shard_file and shard_file.exists() and fp_file.exists() and fp_file.read_text().strip() == shard_fp:
                 vecs = np.load(shard_file)
                 if vecs.shape[0] != (end - start):
-                    vecs = self.encode_texts(texts[start:end], batch_size=batch_size, show_progress=show_progress)
-                    np.save(shard_file, vecs)
-            else:
+                    vecs = None
+            if vecs is None:
                 vecs = self.encode_texts(texts[start:end], batch_size=batch_size, show_progress=show_progress)
                 if shard_file:
                     np.save(shard_file, vecs)
+                    fp_file.write_text(shard_fp)
             all_vecs.append(vecs)
 
         matrix = np.vstack(all_vecs).astype(np.float32)
         dim = matrix.shape[1]
         self.index = faiss.IndexFlatIP(dim) if self.metric == "ip" else faiss.IndexFlatL2(dim)
         self.index.add(matrix)
+        self.chunks_fingerprint = chunks_fingerprint(self.chunks)
 
         if index_dir:
             self.save(index_dir)
@@ -138,6 +156,8 @@ class DenseFaissIndex:
             "metric": self.metric,
             "normalize_embeddings": self.normalize_embeddings,
             "n_chunks": len(self.chunks),
+            "chunker_version": CHUNKER_VERSION,
+            "chunks_fingerprint": self.chunks_fingerprint or chunks_fingerprint(self.chunks),
         }
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         with (out / "chunks.jsonl").open("w", encoding="utf-8") as f:
@@ -163,8 +183,16 @@ class DenseFaissIndex:
             for line in f:
                 if line.strip():
                     chunks.append(Chunk(**json.loads(line)))
+        if len(chunks) != obj.index.ntotal or len(chunks) != meta.get("n_chunks", len(chunks)):
+            raise RuntimeError(f"{p}: chunks.jsonl has {len(chunks)} rows but the index holds {obj.index.ntotal} vectors")
         obj.chunks = chunks
+        obj.chunks_fingerprint = meta.get("chunks_fingerprint") or chunks_fingerprint(chunks)
         return obj
+
+    @staticmethod
+    def read_meta(index_dir: str | Path) -> dict:
+        p = Path(index_dir) / "meta.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:

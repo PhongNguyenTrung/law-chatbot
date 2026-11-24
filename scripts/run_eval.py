@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 
+from lawrag.chunking.fixed_size import CHUNKER_VERSION
 from lawrag.config import get_paths
 from lawrag.eval.runner import evaluate_e2e, evaluate_retrieval, load_experiment_config
 from lawrag.generation.llm import HuggingFaceGenerator
@@ -46,6 +47,13 @@ def main() -> None:
 
     print(f"Loading FAISS index from {idx_dir}...")
     faiss_idx = DenseFaissIndex.load(idx_dir)
+    provenance = {
+        "index_dir": idx_dir.name,
+        "n_chunks": len(faiss_idx.chunks),
+        "chunks_fingerprint": faiss_idx.chunks_fingerprint,
+        "chunker_version": CHUNKER_VERSION,
+    }
+    print(f"Index provenance: {provenance}")
     top_k = int(cfg["retrieval"].get("top_k", 5))
     # Baseline.ipynb calls vectorstore.similarity_search(question, k=5) with the raw question (NOT lowercased)
     lower_query = bool(cfg["retrieval"].get("lowercase_query", False))
@@ -59,17 +67,10 @@ def main() -> None:
             results_dir=paths.results,
             config_dict=cfg,
             allow_test=args.allow_test,
+            provenance=provenance,
         )
     else:
-        gen_cfg = cfg["generation"]
-        llm = HuggingFaceGenerator(
-            model_id=gen_cfg["model_id"],
-            use_chat_template=gen_cfg.get("use_chat_template", False),
-            return_new_tokens_only=gen_cfg.get("return_new_tokens_only", False),
-            max_new_tokens=int(gen_cfg.get("max_new_tokens", 256)),
-            temperature=float(gen_cfg.get("temperature", 0.0)),
-            prompt_style=gen_cfg.get("prompt_style", "baseline"),
-        )
+        llm = HuggingFaceGenerator.from_config(cfg["generation"])
         summary = evaluate_e2e(
             exp_id=exp_id,
             split_name=args.split,
@@ -79,6 +80,7 @@ def main() -> None:
             results_dir=paths.results,
             config_dict=cfg,
             allow_test=args.allow_test,
+            provenance=provenance,
         )
 
     print("\n=== EVALUATION SUMMARY ===")

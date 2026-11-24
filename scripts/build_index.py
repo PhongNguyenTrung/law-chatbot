@@ -12,7 +12,7 @@ from pathlib import Path
 from lawrag.chunking.fixed_size import build_baseline_chunks
 from lawrag.config import get_paths
 from lawrag.eval.runner import load_experiment_config
-from lawrag.index.dense_faiss import DenseFaissIndex, index_dir_for_config
+from lawrag.index.dense_faiss import DenseFaissIndex, chunks_fingerprint, index_dir_for_config
 from lawrag.seed import seed_everything
 
 
@@ -28,10 +28,6 @@ def main() -> None:
     paths = get_paths().ensure()
     out_dir = index_dir_for_config(cfg, paths.artifacts)
 
-    if (out_dir / "index.faiss").exists() and (out_dir / "chunks.jsonl").exists():
-        print(f"Index already exists at {out_dir}")
-        return
-
     chk = cfg["chunking"]
     print(f"Chunking corpus at {paths.corpus_dir} with {chk}...")
     chunks = build_baseline_chunks(
@@ -41,7 +37,15 @@ def main() -> None:
         lowercase=chk.get("lowercase", True),
         strip_newlines=chk.get("strip_newlines", True),
     )
-    print(f"Total chunks created: {len(chunks):,}")
+    fp = chunks_fingerprint(chunks)
+    print(f"Total chunks created: {len(chunks):,} (fingerprint {fp})")
+
+    if (out_dir / "index.faiss").exists() and (out_dir / "chunks.jsonl").exists():
+        old_fp = DenseFaissIndex.read_meta(out_dir).get("chunks_fingerprint")
+        if old_fp == fp:
+            print(f"Index already exists at {out_dir} and matches these chunks")
+            return
+        print(f"Index at {out_dir} was built from other chunks ({old_fp} != {fp}); rebuilding")
 
     ret = cfg["retrieval"]
     idx = DenseFaissIndex(

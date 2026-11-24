@@ -66,22 +66,22 @@ def chunk_matches_targets(
     return None
 
 
-def rank_retrieved_documents(
+def ranked_document_keys(
     retrieved_chunks: Iterable[Chunk],
     target_doc_ids: Iterable[str],
     qa_text: str = "",
     alias_ids: Iterable[str] = (),
-) -> list[str | None]:
-    """Collapse ranked chunks into ranked unique documents.
+) -> list[tuple[str, str | None]]:
+    """Collapse ranked chunks into ranked unique documents as (key, matched_target) pairs.
 
-    Element r is the verified target `doc_id` matched by the document at rank r+1, or None if
-    that document is not a target. Documents are deduplicated by matched target ID (or by
-    doc_id + filename for non-matching ones) while preserving first-seen rank.
+    `matched_target` is the verified target `doc_id` matched by that document, or None. Documents
+    are deduplicated by matched target ID, or by `doc_id::filename` for non-matching ones, while
+    preserving first-seen rank. `key` is that dedup key, so a log of keys reproduces the scores.
     """
     targets = {normalize_doc_id(t) for t in target_doc_ids if t}
     alias_set = {normalize_doc_id(a) for a in alias_ids if a}
     seen_doc_keys: set[str] = set()
-    ranked_matched_targets: list[str | None] = []
+    ranked: list[tuple[str, str | None]] = []
     for c in retrieved_chunks:
         nd = normalize_doc_id(c.doc_id)
         if not nd:
@@ -90,8 +90,18 @@ def rank_retrieved_documents(
         key = matched if matched else f"{nd}::{c.filename}"
         if key not in seen_doc_keys:
             seen_doc_keys.add(key)
-            ranked_matched_targets.append(matched)
-    return ranked_matched_targets
+            ranked.append((key, matched))
+    return ranked
+
+
+def rank_retrieved_documents(
+    retrieved_chunks: Iterable[Chunk],
+    target_doc_ids: Iterable[str],
+    qa_text: str = "",
+    alias_ids: Iterable[str] = (),
+) -> list[str | None]:
+    """Element r is the verified target matched by the document at rank r+1, or None."""
+    return [m for _, m in ranked_document_keys(retrieved_chunks, target_doc_ids, qa_text, alias_ids)]
 
 
 def score_retrieval_chunks_single(

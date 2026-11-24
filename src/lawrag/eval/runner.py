@@ -32,7 +32,11 @@ from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import METRIC_EMBEDDING_MODEL, PROJECT_ROOT, get_paths
 from lawrag.data.res import COVERED_SPLITS, load_split
 from lawrag.eval.metrics import METRIC_NAMES, MetricEmbedder, score_all
-from lawrag.eval.retrieval_metrics import rank_retrieved_documents, score_retrieval_chunks_single
+from lawrag.eval.retrieval_metrics import (
+    rank_retrieved_documents,
+    ranked_document_keys,
+    score_retrieval_chunks_single,
+)
 from lawrag.seed import seed_everything
 
 
@@ -74,8 +78,13 @@ def retrieve_top_documents(
         k = min(k * 4, MAX_CHUNK_FETCH)
 
 
-def _config_hash(config_dict: dict | None, top_k: int) -> str:
-    payload = json.dumps({"config": config_dict or {}, "top_k": top_k}, sort_keys=True, ensure_ascii=False)
+def _config_hash(config_dict: dict | None, top_k: int, provenance: dict | None) -> str:
+    """Hash of everything that changes predictions: YAML config, top_k and the index provenance
+    (index dir name, chunk fingerprint, CHUNKER_VERSION). The git commit is recorded but not hashed,
+    so a docs-only commit does not invalidate a half-finished GPU run."""
+    payload = json.dumps(
+        {"config": config_dict or {}, "top_k": top_k, "provenance": provenance or {}}, sort_keys=True, ensure_ascii=False
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -125,6 +134,7 @@ def evaluate_retrieval(
     results_dir: str | Path | None = None,
     config_dict: dict | None = None,
     allow_test: bool = False,
+    provenance: dict | None = None,
 ) -> dict:
     """Run retrieval evaluation on `split_name` ('covered', 'dev', 'test', or 'covered_test') and save CSV + summary JSON.
 
@@ -150,7 +160,7 @@ def evaluate_retrieval(
         aliases = row["alias_doc_ids"] if "alias_doc_ids" in df.columns else []
         qa_text = f"{q}\n{a}"
         chunks = retrieve_top_documents(retrieve_fn, q, n_docs, targets, qa_text, aliases)
-        retrieved_doc_lists.append(list(dict.fromkeys(c.doc_id for c in chunks))[:n_docs])
+        retrieved_doc_lists.append([k for k, _ in ranked_document_keys(chunks, targets, qa_text, aliases)][:n_docs])
         per_query.append(score_retrieval_chunks_single(chunks, targets, qa_text=qa_text, alias_ids=aliases, ks=ks))
     elapsed = time.time() - t0
 
@@ -178,7 +188,7 @@ def evaluate_retrieval(
     csv_path = rdir / f"{exp_id}_{split_name}_retrieval.csv"
     json_path = rdir / f"{exp_id}_{split_name}_retrieval_summary.json"
     _atomic_write_csv(out_df, csv_path)
-    payload = {"summary": summary, "config": config_dict or {}}
+    payload = {"summary": summary, "config": config_dict or {}, "provenance": provenance or {}}
     _atomic_write_text(json_path, json.dumps(payload, ensure_ascii=False, indent=2))
     return summary
 
@@ -193,48 +203,60 @@ def evaluate_e2e(
     config_dict: dict | None = None,
     metric_embedder: MetricEmbedder | None = None,
     allow_test: bool = False,
+    provenance: dict | None = None,
 ) -> dict:
     """Run End-to-End RAG evaluation with per-question checkpointing & fixed Cosine metric embedder.
 
-    The checkpoint is tied to a hash of `config_dict` and `top_k` stored next to it; resuming
-    with a different config raises instead of mixing predictions from two configs.
+    The checkpoint is tied to a hash of `config_dict`, `top_k` and `provenance` stored next to it;
+    resuming with anything different raises instead of mixing predictions from two setups.
+    Before each generation the RNGs are seeded with `seed + qid`, so a sampled answer depends only
+    on its question and not on whether the run was resumed.
     """
     _check_split_access(split_name, allow_test)
-    seed_everything((config_dict or {}).get("seed", 42))
+    base_seed = int((config_dict or {}).get("seed", 42))
+    seed_everything(base_seed)
     rdir = Path(results_dir) if results_dir else get_paths().ensure().results
     rdir.mkdir(parents=True, exist_ok=True)
     df = load_split(split_name)
 
     pred_csv = rdir / f"{exp_id}_{split_name}_predictions.csv"
     meta_path = pred_csv.with_name(pred_csv.name + ".meta.json")
-    cfg_hash = _config_hash(config_dict, top_k)
+    cfg_hash = _config_hash(config_dict, top_k, provenance)
     ctx_ks = tuple(sorted({1, top_k}))
     done_map: dict[int, dict] = {}
     if pred_csv.exists():
-        saved_hash = None
-        if meta_path.exists():
-            saved_hash = json.loads(meta_path.read_text(encoding="utf-8")).get("config_hash")
+        if not meta_path.exists():
+            raise RuntimeError(
+                f"Checkpoint {pred_csv} has no {meta_path.name}, so it predates config tracking and its "
+                "provenance cannot be checked. Delete it (and its .meta.json, if any) and re-run."
+            )
+        saved_hash = json.loads(meta_path.read_text(encoding="utf-8")).get("config_hash")
         if saved_hash != cfg_hash:
             raise RuntimeError(
-                f"Checkpoint {pred_csv} was written with a different config (hash {saved_hash} != {cfg_hash}). "
+                f"Checkpoint {pred_csv} was written with a different config or index (hash {saved_hash} != {cfg_hash}). "
                 "Delete it or change experiment_id before re-running."
             )
         existing = pd.read_csv(pred_csv, keep_default_na=False)
         for _, r in existing.iterrows():
             raw_chunks = str(r.get("retrieved_chunks_json", "")).strip()
-            parsed_chunks: list[Chunk] | None = None
-            if raw_chunks:
-                try:
-                    parsed_chunks = [Chunk(**c) for c in json.loads(raw_chunks)]
-                except (ValueError, TypeError):
-                    parsed_chunks = None
+            try:
+                parsed_chunks = [Chunk(**c) for c in json.loads(raw_chunks)]
+            except (ValueError, TypeError):
+                continue  # unreadable row: regenerate this question
             done_map[int(r["qid"])] = {
                 "prediction": str(r["prediction"]),
                 "retrieved_chunks_json": raw_chunks,
                 "chunks": parsed_chunks,
             }
     else:
-        _atomic_write_text(meta_path, json.dumps({"config_hash": cfg_hash, "config": config_dict or {}}, ensure_ascii=False, indent=2))
+        _atomic_write_text(
+            meta_path,
+            json.dumps(
+                {"config_hash": cfg_hash, "config": config_dict or {}, "provenance": provenance or {}, "git_commit": _git_commit()},
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
 
     def _checkpoint() -> None:
         _atomic_write_csv(
@@ -243,7 +265,7 @@ def evaluate_e2e(
                     {
                         "qid": k,
                         "prediction": v["prediction"],
-                        "retrieved_doc_ids": "|".join(c.doc_id for c in v["chunks"] or []),
+                        "retrieved_doc_ids": "|".join(c.doc_id for c in v["chunks"]),
                         "retrieved_chunks_json": v["retrieved_chunks_json"],
                     }
                     for k, v in sorted(done_map.items())
@@ -265,15 +287,9 @@ def evaluate_e2e(
         if cached is not None:
             pred = cached["prediction"]
             chunks = cached["chunks"]
-            if chunks is None:
-                # Old or damaged checkpoint row without chunk metadata: re-run the (deterministic,
-                # cheap) retrieval so the row is scored with the same rule as fresh rows.
-                chunks = [c for c, _ in retrieve_fn(q, top_k)]
-                cached["chunks"] = chunks
-                cached["retrieved_chunks_json"] = _chunks_to_json(chunks)
-                _checkpoint()
         else:
             chunks = [c for c, _ in retrieve_fn(q, top_k)]
+            seed_everything(base_seed + qid)
             pred = generate_fn(q, chunks)
             done_map[qid] = {"prediction": pred, "retrieved_chunks_json": _chunks_to_json(chunks), "chunks": chunks}
             _checkpoint()  # incremental checkpoint after every newly generated answer
@@ -286,7 +302,7 @@ def evaluate_e2e(
                 "ground_truth": gt,
                 "prediction": pred,
                 "target_doc_ids": "|".join(targets),
-                "retrieved_doc_ids": "|".join(c.doc_id for c in chunks),
+                "retrieved_doc_ids": "|".join(k for k, _ in ranked_document_keys(chunks, targets, f"{q}\n{gt}", aliases)),
                 **{f"ctx_Hit@{k}": ret_scores[f"Hit@{k}"] for k in ctx_ks},
                 f"ctx_MRR@{top_k}": ret_scores[f"MRR@{top_k}"],
             }
@@ -323,5 +339,8 @@ def evaluate_e2e(
     summary["timestamp_utc"] = datetime.now(timezone.utc).isoformat()
 
     json_path = rdir / f"{exp_id}_{split_name}_summary.json"
-    _atomic_write_text(json_path, json.dumps({"summary": summary, "config": config_dict or {}}, ensure_ascii=False, indent=2))
+    _atomic_write_text(
+        json_path,
+        json.dumps({"summary": summary, "config": config_dict or {}, "provenance": provenance or {}}, ensure_ascii=False, indent=2),
+    )
     return summary

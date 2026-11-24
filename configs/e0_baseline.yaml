@@ -17,10 +17,17 @@ retrieval:
 generation:
   model_id: Qwen/Qwen1.5-1.8B
   use_chat_template: false
-  return_new_tokens_only: false
-  temperature: 0.0
-  max_new_tokens: 256
   prompt_style: baseline
+  return_new_tokens_only: false
+  # What Baseline.ipynb actually ran (see lawrag/generation/llm.py, scripts/check_baseline_generation.py):
+  # the transformers text-generation pipeline default config, because the `max_new_tokens=256`
+  # passed to llm.generate() and the model_kwargs temperature/max_length are both ignored.
+  max_new_tokens: 256
+  do_sample: true
+  temperature: 0.7
+  top_k: 50
+  top_p: 1.0
+  dtype: float32
 
 evaluation:
   metric_embedding_model: keepitreal/vietnamese-sbert
