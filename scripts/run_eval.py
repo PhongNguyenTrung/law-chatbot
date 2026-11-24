@@ -1,7 +1,7 @@
 """Run retrieval-only or full End-to-End evaluation for an experiment YAML config.
 
 Usage:
-    # Retrieval-only evaluation on covered (69 tuning questions) and dev (100 questions):
+    # Retrieval-only evaluation (Hit@k over k unique documents) on covered (69 questions) and dev (100 questions):
     python scripts/run_eval.py --config configs/e0_baseline.yaml --mode retrieval --split covered
 
     # Full E2E RAG evaluation on dev (100 questions):

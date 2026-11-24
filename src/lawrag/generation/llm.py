@@ -77,7 +77,10 @@ class HuggingFaceGenerator:
 
         self._load()
         prompt_text = self.build_prompt_text(question, chunks)
-        inputs = self._tokenizer(prompt_text, return_tensors="pt", truncation=True, max_length=3072)
+        # No truncation: the baseline prompt ends with the question and the answer instruction, so
+        # right-side truncation would drop exactly those. Qwen1.5 accepts 32k tokens, and
+        # Baseline.ipynb never truncated its prompt (5 chunks x 2.000 chars at most).
+        inputs = self._tokenizer(prompt_text, return_tensors="pt")
         inputs = {k: v.to(self._model.device) for k, v in inputs.items()}
         input_len = inputs["input_ids"].shape[1]
 

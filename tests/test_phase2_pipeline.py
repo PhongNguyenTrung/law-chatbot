@@ -192,3 +192,149 @@ def test_index_dir_for_config_includes_all_chunk_and_metric_flags(tmp_path: Path
         "retrieval": {"embedding_model": "keepitreal/vietnamese-sbert", "metric": "ip", "normalize_embeddings": True},
     }
     assert index_dir_for_config(cfg1, tmp_path) != index_dir_for_config(cfg2, tmp_path)
+
+
+# Reference outputs produced by langchain_text_splitters 1.1.3
+# RecursiveCharacterTextSplitter(chunk_size=cs, chunk_overlap=co, length_function=len).split_text(text).
+# The port also matched LangChain on all 16.440 corpus files (176.506 chunks, as in Baseline.ipynb).
+_LANGCHAIN_REFERENCE = [
+    (
+        "điều 1. phạm vi điều chỉnh thông tư này quy định về hoạt động thanh toán qua tài khoản thanh toán của khách hàng tại ngân hàng",
+        40,
+        10,
+        [
+            "điều 1. phạm vi điều chỉnh thông tư này",
+            "tư này quy định về hoạt động thanh toán",
+            "toán qua tài khoản thanh toán của khách",
+            "của khách hàng tại ngân hàng",
+        ],
+    ),
+    (
+        "a" * 25 + " bb cc " + "d" * 30 + " e",
+        20,
+        5,
+        ["a" * 20, "a" * 10, "bb cc", "d" * 19, "d" * 16, "e"],
+    ),
+    (
+        "x y z " * 12,
+        10,
+        3,
+        ["x y z x y", "y z x y z", "z x y z x", "x y z x y", "y z x y z", "z x y z x", "x y z x y", "y z x y z", "z x y z"],
+    ),
+    (
+        "đoạn một.\n\nđoạn hai dài hơn một chút.\nmột dòng.\n\nđoạn ba",
+        18,
+        4,
+        ["đoạn một.", "đoạn hai dài hơn", "hơn một chút.", "một dòng.", "đoạn ba"],
+    ),
+]
+
+
+@pytest.mark.parametrize("text,chunk_size,chunk_overlap,expected", _LANGCHAIN_REFERENCE)
+def test_baseline_chunker_matches_langchain(text, chunk_size, chunk_overlap, expected):
+    assert split_text_recursive_char(text, chunk_size=chunk_size, chunk_overlap=chunk_overlap) == expected
+
+
+def test_normalize_baseline_doc_matches_baseline_notebook():
+    raw = "Điều 1.\nPhạm vi  \n"
+    # Baseline.ipynb: page_content.replace("\n", " ").lower().strip(); no Unicode normalisation
+    assert normalize_baseline_doc(raw) == raw.replace("\n", " ").lower().strip()
+    decomposed = "Đièu"  # NFD "Điều" must stay NFD, as in the baseline
+    assert normalize_baseline_doc(decomposed) == decomposed.lower()
+
+
+def test_chunk_without_header_metadata_is_not_a_hit_for_yearless_or_local_ids():
+    # match_citation rejects these pairs when building labels, so scoring must reject them too.
+    for target, fname in (("1011/QĐ-UBND", "1011_QĐ-UBND.txt"), ("11-TT-LB", "11-TT-LB.txt")):
+        chunk = Chunk(chunk_id=0, doc_id=target, filename=fname, text="...", year=None, place=None)
+        scores = score_retrieval_chunks_single(
+            [chunk], [target], qa_text=f"Theo văn bản {target} năm 2024 của tỉnh Bình Dương", ks=(1,)
+        )
+        assert scores["Hit@1"] == 0.0
+
+
+def test_retrieval_hit_at_k_counts_unique_documents(tmp_path: Path, monkeypatch):
+    import pandas as pd
+    import lawrag.eval.runner as runner_mod
+
+    target = "14/2022/TT-NHNN"
+    fake_df = pd.DataFrame(
+        {"qid": [1], "question": ["Hỏi?"], "answer": ["Đáp"], "doc_ids": [[target]], "all_doc_ids": [[target]]}
+    )
+    monkeypatch.setattr(runner_mod, "load_split", lambda _name: fake_df)
+
+    # 6 chunks of one long document, then 4 other documents, then the target at document rank 6.
+    ranked = [Chunk(chunk_id=i, doc_id="99/2020/NĐ-CP", filename="99_2020_NĐ-CP.txt", text="") for i in range(6)]
+    ranked += [Chunk(chunk_id=10 + i, doc_id=f"{i}/2021/TT-BTC", filename=f"{i}_2021_TT-BTC.txt", text="") for i in range(4)]
+    ranked += [Chunk(chunk_id=20, doc_id=target, filename="14_2022_TT-NHNN.txt", text="")]
+    calls: list[int] = []
+
+    def fake_retrieve(_q: str, k: int):
+        calls.append(k)
+        return [(c, 0.0) for c in ranked[:k]]
+
+    summary = evaluate_retrieval("DOCK", "dev", fake_retrieve, top_k=10, results_dir=tmp_path)
+    assert summary["Hit@5"] == 0.0
+    assert summary["Hit@10"] == 1.0
+    assert summary["MRR@10"] == pytest.approx(1 / 6)
+    assert calls[0] == 10 and len(calls) > 1  # had to over-fetch past 10 chunks
+
+
+def test_e2e_uses_context_metrics_over_labeled_rows_and_guards_config(tmp_path: Path, monkeypatch):
+    import pandas as pd
+    import lawrag.eval.runner as runner_mod
+
+    target = "14/2022/TT-NHNN"
+    fake_df = pd.DataFrame(
+        {
+            "qid": [1, 2],
+            "question": ["Hỏi 1?", "Hỏi 2?"],
+            "answer": ["Đáp 1", "Đáp 2"],
+            "doc_ids": [[target], []],
+            "all_doc_ids": [[target], []],
+        }
+    )
+    monkeypatch.setattr(runner_mod, "load_split", lambda _name: fake_df)
+    chunk = Chunk(chunk_id=0, doc_id=target, filename="14_2022_TT-NHNN.txt", text="Điều 1", year=2022)
+    cfg = {"experiment_id": "CTX", "seed": 42}
+
+    def run(config):
+        return evaluate_e2e(
+            "CTX", "dev", lambda _q, _k: [(chunk, 0.0)], lambda q, _c: f"trả lời {q}",
+            top_k=5, results_dir=tmp_path, config_dict=config, metric_embedder=_DummyEmbedder("dummy"),
+        )
+
+    summary = run(cfg)
+    assert "Hit@5" not in summary
+    assert summary["ctx_Hit@5"] == 1.0  # averaged over the 1 labeled question, not over 2
+    assert summary["n_labeled"] == 1
+
+    with pytest.raises(RuntimeError):
+        run({**cfg, "generation": {"max_new_tokens": 512}})
+
+
+def test_e2e_resume_without_chunk_metadata_rescores_with_same_rule(tmp_path: Path, monkeypatch):
+    import pandas as pd
+    import lawrag.eval.runner as runner_mod
+
+    target = "145/QĐ-TTG"
+    fake_df = pd.DataFrame(
+        {"qid": [1], "question": ["Quyết định 145/QĐ-TTg năm 2024?"], "answer": ["Đáp"], "doc_ids": [[target]], "all_doc_ids": [[target]]}
+    )
+    monkeypatch.setattr(runner_mod, "load_split", lambda _name: fake_df)
+    wrong_year = Chunk(chunk_id=0, doc_id=target, filename="145_QĐ-TTg.txt", text="", year=2016)
+
+    def run():
+        return evaluate_e2e(
+            "OLD", "dev", lambda _q, _k: [(wrong_year, 0.0)], lambda _q, _c: "x",
+            top_k=5, results_dir=tmp_path, metric_embedder=_DummyEmbedder("dummy"),
+        )
+
+    first = run()
+    assert first["ctx_Hit@5"] == 0.0
+    # Simulate an old checkpoint row that only kept doc ids
+    pred_csv = tmp_path / "OLD_dev_predictions.csv"
+    old = pd.read_csv(pred_csv)
+    old["retrieved_chunks_json"] = ""
+    old.to_csv(pred_csv, index=False)
+    assert run()["ctx_Hit@5"] == 0.0

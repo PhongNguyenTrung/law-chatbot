@@ -11,12 +11,16 @@ In the baseline:
 from __future__ import annotations
 
 import os
-import unicodedata
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
 from lawrag.data.corpus import filename_to_doc_id, read_corpus_doc
+
+# Bump whenever chunk boundaries change, so `index_dir_for_config` never reuses a stale index.
+# v2: exact port of LangChain keep_separator=True merging, no NFC normalisation.
+CHUNKER_VERSION = 2
 
 
 @dataclass
@@ -35,12 +39,52 @@ class Chunk:
 
 
 def normalize_baseline_doc(raw_text: str, lowercase: bool = True, strip_newlines: bool = True) -> str:
-    text = unicodedata.normalize("NFC", raw_text)
+    """Same normalisation as Baseline.ipynb: `page_content.replace("\\n", " ").lower().strip()`.
+
+    No Unicode normalisation is applied, because the baseline applies none. `\\r` never reaches
+    this function: `TextLoader` and `Path.read_text` both open files in universal-newline mode.
+    """
+    text = raw_text
     if strip_newlines:
-        text = text.replace("\n", " ").replace("\r", " ")
+        text = text.replace("\n", " ")
     if lowercase:
         text = text.lower()
     return text.strip()
+
+
+def _split_keep_separator_start(text: str, separator: str) -> list[str]:
+    """LangChain `_split_text_with_regex(..., keep_separator=True)`: each separator starts the next piece."""
+    if not separator:
+        return [ch for ch in text if ch]
+    parts = re.split(f"({re.escape(separator)})", text)
+    splits = [parts[i] + parts[i + 1] for i in range(1, len(parts), 2)]
+    if len(parts) % 2 == 0:
+        splits += parts[-1:]
+    splits = [parts[0], *splits]
+    return [s for s in splits if s]
+
+
+def _merge_splits(splits: list[str], chunk_size: int, chunk_overlap: int) -> list[str]:
+    """LangChain `TextSplitter._merge_splits` with an empty join separator (keep_separator=True)."""
+    docs: list[str] = []
+    current: list[str] = []
+    total = 0
+    for d in splits:
+        d_len = len(d)
+        if total + d_len > chunk_size:
+            if current:
+                doc = "".join(current).strip()
+                if doc:
+                    docs.append(doc)
+                while total > chunk_overlap or (total + d_len > chunk_size and total > 0):
+                    total -= len(current[0])
+                    current = current[1:]
+        current.append(d)
+        total += d_len
+    doc = "".join(current).strip()
+    if doc:
+        docs.append(doc)
+    return docs
 
 
 def split_text_recursive_char(
@@ -49,72 +93,40 @@ def split_text_recursive_char(
     chunk_overlap: int = 50,
     separators: tuple[str, ...] = ("\n\n", "\n", " ", ""),
 ) -> list[str]:
-    """Pure-Python equivalent of LangChain's RecursiveCharacterTextSplitter."""
-    if not text:
-        return []
-    if len(text) <= chunk_size:
-        return [text]
+    """Port of LangChain `RecursiveCharacterTextSplitter.split_text` with its defaults.
 
-    # Pick the first separator that appears in text
-    sep = ""
-    next_seps: tuple[str, ...] = ()
+    Defaults matched: `keep_separator=True` (separator kept at the start of the next piece and
+    counted in its length), `strip_whitespace=True`, `is_separator_regex=False`, `length_function=len`.
+    `tests/test_phase2_pipeline.py` checks this port against reference outputs.
+    """
+    separator = separators[-1]
+    new_separators: tuple[str, ...] = ()
     for i, s in enumerate(separators):
-        if s == "" or s in text:
-            sep = s
-            next_seps = separators[i + 1 :]
+        if not s:
+            separator = s
+            break
+        if s in text:
+            separator = s
+            new_separators = separators[i + 1 :]
             break
 
-    splits = text.split(sep) if sep else list(text)
-    chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-    sep_len = len(sep)
-
-    for part in splits:
-        if part == "" and not sep:
-            continue
-        part_len = len(part)
-        added_len = part_len + (sep_len if current else 0)
-
-        if current_len + added_len > chunk_size and current:
-            merged = sep.join(current).strip()
-            if merged:
-                chunks.append(merged)
-            # Keep overlap from the tail of `current`
-            while current and (
-                current_len > chunk_overlap
-                or (current_len + part_len + (sep_len if current else 0) > chunk_size and len(current) > 1)
-            ):
-                removed = current.pop(0)
-                current_len -= len(removed) + (sep_len if current else 0)
-            if current and current_len + part_len + sep_len > chunk_size:
-                current.clear()
-                current_len = 0
-
-        if part_len > chunk_size:
-            if current:
-                merged = sep.join(current).strip()
-                if merged:
-                    chunks.append(merged)
-                current.clear()
-                current_len = 0
-            if next_seps:
-                chunks.extend(split_text_recursive_char(part, chunk_size, chunk_overlap, next_seps))
-            else:
-                step = max(1, chunk_size - chunk_overlap)
-                for start in range(0, part_len, step):
-                    sub = part[start : start + chunk_size].strip()
-                    if sub:
-                        chunks.append(sub)
+    splits = _split_keep_separator_start(text, separator)
+    final_chunks: list[str] = []
+    good_splits: list[str] = []
+    for s in splits:
+        if len(s) < chunk_size:
+            good_splits.append(s)
         else:
-            current.append(part)
-            current_len += part_len + (sep_len if len(current) > 1 else 0)
-
-    if current:
-        merged = sep.join(current).strip()
-        if merged:
-            chunks.append(merged)
-    return chunks
+            if good_splits:
+                final_chunks.extend(_merge_splits(good_splits, chunk_size, chunk_overlap))
+                good_splits = []
+            if not new_separators:
+                final_chunks.append(s)
+            else:
+                final_chunks.extend(split_text_recursive_char(s, chunk_size, chunk_overlap, new_separators))
+    if good_splits:
+        final_chunks.extend(_merge_splits(good_splits, chunk_size, chunk_overlap))
+    return final_chunks
 
 
 def build_baseline_chunks(
@@ -137,7 +149,7 @@ def build_baseline_chunks(
     for fname in files:
         fpath = cdir / fname
         meta = read_corpus_doc(fpath)
-        raw = fpath.read_text(encoding="utf-8", errors="ignore")
+        raw = fpath.read_text(encoding="utf-8")
         norm = normalize_baseline_doc(raw, lowercase=lowercase, strip_newlines=strip_newlines)
         for piece in split_text_recursive_char(norm, chunk_size=chunk_size, chunk_overlap=chunk_overlap):
             chunks.append(

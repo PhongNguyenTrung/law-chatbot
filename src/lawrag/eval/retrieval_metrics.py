@@ -41,16 +41,17 @@ def chunk_matches_targets(
     """Return the matched target `doc_id` if `chunk` is a verified match for one of `target_doc_ids`, else None.
 
     Checks both the filename-derived `chunk.doc_id` and the header `"Số:"` `chunk.header_id`
-    (just like `build_corpus_docs_by_id`), and when `qa_text` and chunk metadata (`year` / `place`)
-    are available, applies `lawrag.data.labels.match_citation` so that a different document sharing
-    a year-less or local `-UBND`/`-HĐND` number is never counted as a hit.
+    (just like `build_corpus_docs_by_id`), then applies `lawrag.data.labels.match_citation` exactly
+    as the `covered` split was built, so that a different document sharing a year-less or local
+    `-UBND`/`-HĐND` number is never counted as a hit. A file with no header year or no place is
+    therefore rejected for such IDs, just as `match_citation` rejects it when building labels.
     """
     cand_ids = [normalize_doc_id(i) for i in dict.fromkeys(x for x in (chunk.doc_id, chunk.header_id) if x)]
     matching_ids = [nd for nd in cand_ids if nd in target_doc_ids]
     if not matching_ids:
         return None
     for nd in matching_ids:
-        if not qa_text or (chunk.year is None and chunk.place is None):
+        if not qa_text:
             return nd
         doc = CorpusDoc(
             filename=chunk.filename or f"{nd}.txt",
@@ -65,18 +66,20 @@ def chunk_matches_targets(
     return None
 
 
-def score_retrieval_chunks_single(
+def rank_retrieved_documents(
     retrieved_chunks: Iterable[Chunk],
     target_doc_ids: Iterable[str],
     qa_text: str = "",
     alias_ids: Iterable[str] = (),
-    ks: tuple[int, ...] = (1, 5, 10),
-) -> dict[str, float]:
-    """Score retrieved `Chunk`s for one query, verifying issue year / province on each hit."""
+) -> list[str | None]:
+    """Collapse ranked chunks into ranked unique documents.
+
+    Element r is the verified target `doc_id` matched by the document at rank r+1, or None if
+    that document is not a target. Documents are deduplicated by matched target ID (or by
+    doc_id + filename for non-matching ones) while preserving first-seen rank.
+    """
     targets = {normalize_doc_id(t) for t in target_doc_ids if t}
     alias_set = {normalize_doc_id(a) for a in alias_ids if a}
-    # Deduplicate retrieved documents by (doc_id, filename) while preserving first-seen document rank.
-    # If any chunk from a document is a verified match for target `nd`, record `nd` at that rank.
     seen_doc_keys: set[str] = set()
     ranked_matched_targets: list[str | None] = []
     for c in retrieved_chunks:
@@ -84,11 +87,27 @@ def score_retrieval_chunks_single(
         if not nd:
             continue
         matched = chunk_matches_targets(c, targets, qa_text=qa_text, alias_ids=alias_set)
-        # Key by matched target ID (or raw doc_id+filename for non-matching local/year-less docs)
         key = matched if matched else f"{nd}::{c.filename}"
         if key not in seen_doc_keys:
             seen_doc_keys.add(key)
             ranked_matched_targets.append(matched)
+    return ranked_matched_targets
+
+
+def score_retrieval_chunks_single(
+    retrieved_chunks: Iterable[Chunk],
+    target_doc_ids: Iterable[str],
+    qa_text: str = "",
+    alias_ids: Iterable[str] = (),
+    ks: tuple[int, ...] = (1, 5, 10),
+) -> dict[str, float]:
+    """Score retrieved `Chunk`s for one query, verifying issue year / province on each hit.
+
+    k counts unique documents, not chunks. Callers that want document-level Hit@k must pass
+    enough chunks to cover k unique documents (see `lawrag.eval.runner.retrieve_top_documents`).
+    """
+    targets = {normalize_doc_id(t) for t in target_doc_ids if t}
+    ranked_matched_targets = rank_retrieved_documents(retrieved_chunks, targets, qa_text, alias_ids)
 
     out: dict[str, float] = {}
     if not targets:

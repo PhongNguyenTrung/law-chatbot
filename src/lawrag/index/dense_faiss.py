@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from lawrag.chunking.fixed_size import Chunk
+from lawrag.chunking.fixed_size import CHUNKER_VERSION, Chunk
 from lawrag.config import get_paths
 
 
@@ -178,7 +178,7 @@ def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
     metric = ret.get("metric", "l2")
     norm_emb = int(ret.get("normalize_embeddings", False))
     name = (
-        f"faiss_{chk['method']}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}"
+        f"faiss_{chk['method']}v{CHUNKER_VERSION}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}"
         f"_lc{lc}_sn{strip_nl}_{metric}_ne{norm_emb}_{emb_slug}"
     )
     return adir / name

@@ -29,10 +29,11 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 ### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (21/11) ✅ (Code & Report sẵn sàng; chờ chạy GPU trên Colab)
 - [x] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10, Recall@k theo số hiệu văn bản chuẩn hoá).
-- [x] Cài đặt bộ chia đoạn Baseline (`lawrag/chunking/fixed_size.py`: ~176k chunks, gắn metadata `doc_id` và `filename`, chạy mất 17 giây thay vì 2 phút 30 giây của LangChain).
+- [x] Cài đặt bộ chia đoạn Baseline (`lawrag/chunking/fixed_size.py`): chép lại thuật toán `RecursiveCharacterTextSplitter` của LangChain (giữ dấu phân tách ở đầu mảnh, không chuẩn hoá NFC). Đối chiếu trên toàn bộ 16.440 tệp trong `Dataset.zip`: trùng khớp LangChain ở mọi tệp, ra đúng 176.506 chunk như `Baseline.ipynb` (`scripts/baseline_stats.py`). Thư mục `export_1` giải nén trên macOS chỉ có 16.439 tệp vì `khôngsố.txt` và `Khôngsố.txt` trùng tên khi không phân biệt hoa thường; Colab (Linux) có đủ 16.440 tệp.
 - [x] Cài đặt FAISS Dense Index tối ưu (`lawrag/index/dense_faiss.py`: chỉ embed 1 lần thay vì lặp 2 lần như `Baseline.ipynb`, hỗ trợ lưu shard checkpoint `.npy` lên Drive để tự động resume).
 - [x] Cài đặt LLM wrapper & Prompt (`lawrag/generation/llm.py`, `prompts.py`) và phát hiện lỗi rò rỉ prompt của Baseline (`return_full_text=True`); tách thành 2 cấu hình `configs/e0_baseline.yaml` và `configs/e0b_baseline_clean.yaml`.
 - [x] Cài đặt runner lưu log chuẩn hóa kèm checkpoint từng câu hỏi & git commit (`lawrag/eval/runner.py`, `scripts/build_index.py`, `scripts/run_eval.py`).
+- [x] Sửa theo review PR #2: bỏ cắt prompt ở 3.072 token; Hit@k/MRR@k chế độ truy hồi tính trên k văn bản khác nhau (lấy thêm chunk khi cần); chế độ E2E đổi tên thành `ctx_Hit@k`/`ctx_MRR@k` (văn bản của 5 chunk đưa vào LLM) và chỉ lấy trung bình trên câu có nhãn; luôn kiểm tra `match_citation` khi chấm; checkpoint ghi nguyên tử kèm mã băm cấu hình; tên thư mục index có `CHUNKER_VERSION`.
 - [x] Tạo notebook Colab [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) và viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
 - [ ] Chạy [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) trên Colab GPU L4 để điền số thực nghiệm E0 & E0b vào bảng dưới.
 
