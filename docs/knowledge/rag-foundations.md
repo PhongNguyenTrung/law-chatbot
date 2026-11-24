@@ -72,7 +72,7 @@ Khi có $N = 176.506$ đoạn văn, mỗi đoạn là 1 vector $\mathbf{v}_i \in
 
 Vì điểm BM25 $\in [0, 50+]$ và điểm Cosine/L2 của FAISS không cùng đơn vị đo, ta hợp nhất hai bảng xếp hạng bằng công thức **Reciprocal Rank Fusion (RRF)** dựa trên **vị trí xếp hạng (rank)** của từng đoạn văn $c$:
 
-$$\text{RRF\_Score}(c) = w_{\text{dense}} \cdot \frac{1}{60 + \text{rank}_{\text{FAISS}}(c)} + w_{\text{bm25}} \cdot \frac{1}{60 + \text{rank}_{\text{BM25}}(c)}$$
+$$\text{RRF}(c) = w_{\text{dense}} \cdot \frac{1}{60 + \text{rank}_{\text{FAISS}}(c)} + w_{\text{bm25}} \cdot \frac{1}{60 + \text{rank}_{\text{BM25}}(c)}$$
 
 ---
 
