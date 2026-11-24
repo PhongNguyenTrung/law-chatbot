@@ -1,10 +1,92 @@
-\section{Khám phá và hiểu dữ liệu}
+\section{Khám phá dữ liệu}
 \label{sec:data}
-\subsection{Kho văn bản pháp luật}
-% Số file, phân bố độ dài, loại văn bản, cơ quan ban hành, năm, cấu trúc Điều/Khoản.
-\subsection{Tập RES (câu hỏi -- câu trả lời)}
-% Độ dài Q/A, chủ đề, văn bản được trích dẫn, loại câu hỏi.
-\subsection{Độ phủ của kho văn bản}
-% Tỉ lệ văn bản được RES trích dẫn có trong kho -> giới hạn trên của retrieval.
+
+Mục này mô tả kho văn bản pháp luật (\texttt{Dataset.zip}) và bộ câu hỏi \texttt{RES.xlsx}. Mọi số liệu và hình trong mục được sinh bởi \texttt{scripts/eda.py} và lưu tại \texttt{data/processed/eda\_summary.json}.
+
+\subsection{Kho văn bản \texttt{export\_1}}
+
+Kho gồm 16.439 tệp \texttt{.txt}, tổng dung lượng 428,5\,MB. Ba đặc điểm của kho ảnh hưởng trực tiếp đến cách chúng tôi thiết kế hệ thống.
+
+\paragraph{Tên tệp là số hiệu văn bản.} Tên mỗi tệp là số hiệu của văn bản, trong đó dấu \texttt{/} được thay bằng \texttt{\_}. Các văn bản trùng số hiệu có thêm hậu tố \texttt{\_1}, \texttt{\_2}. Ví dụ, \texttt{14\_2022\_TT-NHNN.txt} là Thông tư \texttt{14/2022/TT-NHNN}. Sau khi giải nén trên macOS, tên tệp ở dạng Unicode NFD: chữ \texttt{Đ} bị tách thành \texttt{D} và một dấu kết hợp. Câu hỏi và tệp Excel lại dùng dạng NFC. Vì vậy cả tên tệp lẫn truy vấn phải được chuẩn hoá về NFC trước khi so khớp số hiệu.
+
+\paragraph{Độ dài văn bản lệch mạnh về phía văn bản dài.} Một văn bản dài trung bình 4.188 từ (20.008 ký tự), trung vị 2.578 từ (12.262 ký tự), phân vị 90 là 8.140 từ. Văn bản dài nhất có 174.697 từ (Hình~\ref{fig:eda_lengths}a). Baseline cắt văn bản thành các đoạn cố định 2.000 ký tự, khoảng 400 đến 450 từ. Theo ước tính của chúng tôi, cách cắt này cho khoảng 176.400 đoạn trên toàn kho, khớp với con số 176.506 trong \texttt{Baseline.ipynb}. Mỗi đoạn dài hơn giới hạn 256 token của mô hình \texttt{keepitreal/vietnamese-sbert}, nên phần cuối đoạn bị bỏ khi tạo \emph{embedding}. Các đoạn cũng không mang theo tiêu đề hay số hiệu của văn bản gốc.
+
+\paragraph{Có cấu trúc Điều, Khoản nhưng bị ngắt dòng cứng.} Có 12.057 văn bản (73,34\%) chứa tiêu đề Điều, tổng cộng 80.210 Điều, trung bình 6,65 Điều mỗi văn bản. 81,03\% văn bản có khoản đánh số (\texttt{1.}, \texttt{2.}) và 11,72\% có tiêu đề Chương. Chúng tôi chỉ tính một dòng là tiêu đề Điều khi dòng đó bắt đầu bằng ``Điều'' hoặc ``ĐIỀU'', tiếp theo là số và dấu chấm hoặc dấu hai chấm. Điều kiện này loại các câu tham chiếu bị ngắt xuống đầu dòng, chẳng hạn ``\dots{} quy định tại'' rồi xuống dòng ``Điều 5 Nghị định này''.
+
+Có 15.911 văn bản (96,79\%) chứa ít nhất một chỗ xuống dòng nằm giữa hai chữ cái thường, tức bị ngắt dòng giữa cụm từ. Những chỗ ngắt này chiếm 13,88\% tổng số ký tự xuống dòng trong kho, nhiều khả năng do quá trình thu thập từ HTML. Baseline thay mọi ký tự xuống dòng bằng khoảng trắng và chuyển văn bản về chữ thường. Cách làm này xử lý được lỗi ngắt dòng nhưng cũng xoá ranh giới của các đề mục Chương, Điều, Khoản.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{eda_length_distributions.pdf}
+    \caption{Phân bố số từ của (a) 16.439 văn bản trong kho \texttt{export\_1} và (b) 2.745 đáp án chuẩn trong \texttt{RES.xlsx}.}
+    \label{fig:eda_lengths}
+\end{figure}
+
+\subsection{Bộ câu hỏi \texttt{RES.xlsx}}
+
+Tệp có hai trang tính. Trang thứ nhất chứa 2.745 cặp câu hỏi và câu trả lời, kèm cột ``Số hiệu VBPL (Trích xuất)''. Trang thứ hai liệt kê 311 số hiệu văn bản cùng số lần được trích dẫn.
+
+\paragraph{Đáp án dài hơn nhiều so với giới hạn sinh của Baseline.} Câu hỏi ngắn, trung bình 30,6 từ, dài từ 11 đến 71 từ. Đáp án chuẩn dài trung bình 350,9 từ, trung vị 308 từ, phân vị 90 là 581 từ và dài nhất 2.084 từ. Có 78,91\% đáp án dài hơn 200 từ (Hình~\ref{fig:eda_lengths}b). Baseline giới hạn \texttt{max\_new\_tokens = 256}, tương đương khoảng 170 đến 190 từ tiếng Việt, và \emph{prompt} còn yêu cầu ``Trả lời ngắn gọn''. Vì thế câu trả lời sinh ra luôn ngắn hơn đáp án chuẩn. BLEU phạt điều này qua hệ số phạt độ dài, còn Token Overlap và ROUGE-L giảm vì câu trả lời phủ ít từ của đáp án.
+
+\paragraph{Đáp án theo một khuôn văn phong.} Có 92,24\% đáp án (2.532 câu) nêu số Điều. 64,55\% (1.772 câu) mở đầu bằng ``Căn cứ'' hoặc ``Theo'', thường theo mẫu ``Căn cứ tại khoản\dots{} Điều\dots{} [văn bản]\dots{} quy định như sau:''. 38,03\% đáp án có danh sách gạch đầu dòng (\texttt{-}, \texttt{+}).
+
+Độ dài và văn phong của đáp án được dùng để chọn \texttt{max\_new\_tokens} và \emph{prompt} cho hệ thống. Để các quyết định này không dựa vào tập \texttt{test} (Mục~\ref{subsec:eval_sets}), chúng tôi tính lại các thống kê trên 2.545 câu không thuộc \texttt{test}: đáp án dài trung bình 351,0 từ, trung vị 310 từ, 79,33\% dài hơn 200 từ; 64,60\% mở đầu bằng ``Căn cứ'' hoặc ``Theo''; 92,14\% nêu số Điều. Các số này gần như trùng với số tính trên toàn bộ RES. Khi thiết kế hệ thống, chúng tôi chỉ dùng các số tính trên phần không thuộc \texttt{test}.
+
+\paragraph{772 câu thiếu nhãn số hiệu văn bản, khôi phục được 682 câu.} Có 1.973 câu có số hiệu ở cột Excel, gồm 313 số hiệu khác nhau. 772 câu còn lại (28,12\%) ghi ``Không trích xuất được''. Bộ trích xuất dùng để tạo cột này chỉ nhận các số hiệu có dấu gạch chéo như \texttt{50/2024/TT-NHNN}, nên bỏ sót các luật được trích bằng tên, như Luật Các tổ chức tín dụng 2024 hay Bộ luật Lao động 2019. Chúng tôi viết lại bộ trích xuất bằng biểu thức chính quy, nhận cả số hiệu lẫn tên luật, và thêm một bảng ánh xạ tên luật sang số hiệu của luật đó trong kho (\texttt{src/lawrag/data/labels.py}). Một số số hiệu trong cột Excel bị cắt cụt, chẳng hạn \texttt{11/2023/QĐ-TT} thay cho \texttt{11/2023/QĐ-TTg}, \texttt{03/2025/TT} thay cho \texttt{03/2025/TT-NHNN} hay \texttt{72/2025/QH} thay cho \texttt{72/2025/QH15}. Chúng tôi thay các số hiệu này bằng dạng đầy đủ xuất hiện trong câu hỏi hoặc đáp án (nếu không có thì lấy dạng đầy đủ duy nhất xuất hiện ở câu khác trong RES), và bỏ số hiệu bị trùng. Các cách viết khác nhau của cùng một luật cũng được gộp lại, chẳng hạn ``Luật Tổ chức tín dụng 2024'' và ``Luật Các tổ chức tín dụng năm 2024'' đều được tính là Luật Các tổ chức tín dụng 2024. Một luật được ghi bằng số hiệu ở chỗ này (``Luật Các tổ chức tín dụng số 47/2010/QH12'') và bằng tên ở chỗ khác cũng chỉ được tính một lần. Sau các bước này, 682 trong 772 câu có lại nhãn, nâng số câu có nhãn lên 2.655/2.745 (96,72\%), ứng với 573 văn bản khác nhau.
+
+\subsection{Độ phủ của kho văn bản và lệch phân bố}
+\label{subsec:coverage}
+
+Độ phủ ở đây là tỉ lệ văn bản được đáp án chuẩn trích dẫn có mặt trong 16.439 tệp của \texttt{export\_1}. Nếu văn bản đích không có trong kho thì không bộ truy hồi nào tìm được nó, nên độ phủ là giới hạn trên của mọi kết quả truy hồi. Chúng tôi đối chiếu theo hai bước, cài đặt trong hàm \texttt{match\_citation} (\texttt{src/lawrag/data/labels.py}).
+
+Bước thứ nhất là khớp số hiệu: kiểm tra số hiệu được trích dẫn có xuất hiện trong kho hay không, tra theo cả tên tệp và trường ``Số:'' ở phần đầu văn bản. Bước thứ hai kiểm tra tệp tìm được có đúng là văn bản được trích dẫn, vì một số hiệu chưa đủ để xác định văn bản. Số hiệu không kèm năm, như \texttt{145/QĐ-TTg} hay \texttt{07/VBHN-VPQH}, được cấp lại mỗi năm. Với các số hiệu này, năm mà đáp án ghi kèm (``\dots{} năm 2024'') phải trùng với năm ban hành ở phần đầu tệp. Số hiệu của chính quyền địa phương (\texttt{-UBND}, \texttt{-HĐND}) được mọi tỉnh dùng chung, nên tên tỉnh hoặc thành phố ban hành cũng phải xuất hiện trong câu hỏi hoặc đáp án.
+
+Bước thứ hai loại 4 trong 19 số hiệu khớp ở bước đầu: \texttt{145/QĐ-TTg} (RES trích bản năm 2024, tệp trong kho là bản năm 2016), \texttt{177/TTg} (1957 và 1960), \texttt{282/QĐ-TTg} (2018 và 2008) và \texttt{07/VBHN-VPQH} (RES trích Pháp lệnh Ngoại hối hợp nhất năm 2013, còn tệp trong kho là Luật Giáo dục hợp nhất năm 2015). Sau hai bước, chỉ \textbf{15 văn bản} được trích dẫn có mặt trong kho, ứng với \textbf{75 câu hỏi (2,73\%)}. Bảng~\ref{tab:eda_coverage} tổng hợp kết quả.
+
+\begin{table}[H]
+\centering
+\caption{Độ phủ của kho \texttt{export\_1} đối với \texttt{RES}. Cột ``Khớp thô'' là kết quả bước thứ nhất (chỉ so số hiệu); cột ``Đúng VB'' là kết quả sau bước thứ hai; tỉ lệ tính theo cột ``Đúng VB''.}
+\label{tab:eda_coverage}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Hạng mục} & \textbf{RES} & \textbf{Khớp thô} & \textbf{Đúng VB} & \textbf{Tỉ lệ} \\
+\midrule
+Số hiệu khác nhau (cột Excel) & 313 & 8 & 7 & 2,24\% \\
+Số hiệu và tên luật khác nhau (sau khôi phục) & 573 & 19 & 15 & 2,62\% \\
+Câu hỏi có văn bản đích trong kho (nhãn Excel) & 1.973 & 51 & 50 & 2,53\% \\
+Câu hỏi có văn bản đích trong kho (sau khôi phục) & 2.745 & 79 & 75 & 2,73\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{eda_corpus_vs_res_shift.pdf}
+    \caption{Lệch phân bố giữa kho \texttt{export\_1} và \texttt{RES} theo (a) năm ban hành và (b) loại văn bản.}
+    \label{fig:eda_shift}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{eda_top_cited_docs.pdf}
+    \caption{15 văn bản được trích dẫn nhiều nhất trong \texttt{RES}. Phần lớn thuộc lĩnh vực ngân hàng, 10 văn bản ban hành năm 2024 hoặc 2025. Không văn bản nào có trong \texttt{export\_1}.}
+    \label{fig:eda_top_docs}
+\end{figure}
+
+Hình~\ref{fig:eda_shift} và Hình~\ref{fig:eda_top_docs} cho thấy hai nguyên nhân khiến độ phủ thấp.
+
+\paragraph{Khác lĩnh vực và loại văn bản.} RES chủ yếu hỏi về ngân hàng và tín dụng. Thông tư chiếm 46,4\% lượt trích dẫn, riêng Thông tư của Ngân hàng Nhà nước (\texttt{TT-NHNN}) chiếm 42,9\%. Luật Các tổ chức tín dụng 2024 xuất hiện trong 449 câu hỏi. Kho \texttt{export\_1} thì khác. Quyết định chiếm 53,5\% số tệp, và 77,7\% trong số đó do UBND ban hành. Tiếp theo là Nghị quyết (10,8\%) và Kế hoạch (8,0\%). Thông tư chỉ chiếm 6,7\%, và cả kho chỉ có 23 tệp của Ngân hàng Nhà nước, 21 tệp trong số đó ban hành từ 2001 đến 2022.
+
+\paragraph{Khác thời điểm ban hành.} Trong các lượt trích dẫn xác định được năm, gần một nửa (48,9\%) thuộc văn bản ban hành năm 2024 hoặc 2025. Ví dụ: Luật Các tổ chức tín dụng 2024 (449 câu), \texttt{52/2024/NĐ-CP} (156 câu), \texttt{17/2024/TT-NHNN} (87 câu), \texttt{29/2024/TT-NHNN} (56 câu) và \texttt{94/2025/NĐ-CP} (50 câu). Kho \texttt{export\_1} trải từ năm 1980 đến 2025 nhưng chỉ có 25 tệp của năm 2025. Trang tính thứ hai của \texttt{RES.xlsx} cho thấy điều tương tự: cột ``Đã Crawl'' chỉ đánh dấu 20 trong 311 số hiệu, và chỉ 2 trong 20 văn bản đó có trong \texttt{export\_1} (\texttt{6150/TB-BLĐTBXH} và \texttt{14/2022/TT-NHNN}, cả hai đều nằm trong 15 văn bản đã kiểm tra ở trên).
+
 \subsection{Tập đánh giá}
-% dev = 100, test = 200 (seed 42), tách rời.
+\label{subsec:eval_sets}
+
+Dựa trên kết quả độ phủ, chúng tôi dùng hai nhóm tập đánh giá.
+
+\paragraph{Đánh giá toàn hệ thống.} Với seed 42, chúng tôi chọn ngẫu nhiên hai tập không giao nhau. Tập \texttt{dev} gồm 100 câu, dùng để chọn mô hình, \emph{prompt} và siêu tham số. Tập \texttt{test} gồm 200 câu, được giữ nguyên và chỉ chạy một lần để báo cáo kết quả cuối. Kích thước tập \texttt{test} đáp ứng yêu cầu đánh giá trên ít nhất 100 cặp câu hỏi của đề bài.
+
+\paragraph{Đánh giá truy hồi.} Hit@k và MRR@k chỉ có nghĩa với những câu hỏi có văn bản đích trong kho. Trên các câu còn lại, mọi bộ truy hồi đều được 0 điểm. Vì vậy, ngoài \texttt{dev} và \texttt{test}, chúng tôi dùng riêng 75 câu có văn bản đích trong kho. Các câu này thuộc 15 văn bản, trong đó có \texttt{6150/TB-BLĐTBXH}, \texttt{14/2022/TT-NHNN}, Bộ luật Lao động 2019 (\texttt{45/2019/QH14}), \texttt{73/2024/NĐ-CP} và \texttt{595/QĐ-BHXH}. Chúng tôi chia 75 câu theo tập \texttt{test}. Có 69 câu không thuộc \texttt{test}, tạo thành \texttt{res\_covered.csv}, dùng để so sánh các cách chia \emph{chunk}, các mô hình \emph{embedding}, truy hồi kết hợp BM25 với vector và \emph{reranker}. Có 6 câu thuộc \texttt{test}, tạo thành \texttt{res\_covered\_test.csv}, được giữ nguyên cùng \texttt{test} và chỉ dùng cho báo cáo cuối. Như vậy không câu nào của \texttt{test} được dùng khi tinh chỉnh.
+
+\paragraph{Làm sạch nhãn và đóng băng tập đánh giá.} Nhãn văn bản dùng để chấm truy hồi được làm sạch bằng các quy tắc ở Mục~\ref{sec:data}: sửa số hiệu bị cắt cụt, gộp các cách viết khác nhau của cùng một luật, kiểm tra năm và địa phương ban hành. Các quy tắc này áp dụng như nhau cho mọi câu hỏi và không dựa vào kết quả của bất kỳ hệ thống nào. Chúng tôi hoàn tất việc làm sạch trước khi chạy hệ thống đầu tiên (Baseline), rồi đóng băng nhãn và thành phần của bốn tập trong tệp \texttt{configs/eval\_v2.json}, gồm mã băm của nhãn và danh sách câu hỏi của từng tập. Phiên bản đầu tiên (\texttt{eval\_v1}) bị thay thế trước khi chạy Baseline vì còn sót một số số hiệu bị cắt cụt; thành phần bốn tập không đổi, chỉ nhãn thay đổi. Một kiểm thử tự động báo lỗi nếu mã nguồn về sau làm thay đổi nhãn hoặc các tập này. Ngoài ra, mã nguồn của hệ thống (chia đoạn, lập chỉ mục, truy hồi, sinh câu trả lời) không đọc \texttt{RES.xlsx} và không dùng các bảng làm sạch nhãn. Câu hỏi chỉ được đưa vào hệ thống qua chương trình đánh giá.

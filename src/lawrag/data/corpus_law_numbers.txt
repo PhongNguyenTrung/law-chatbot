@@ -1,0 +1,25 @@
+# National Assembly law numbers (N/YYYY/QHxx) present in export_1/, one per line.
+# Generated from export_1/ filenames and header "Số:" fields by scripts/build_corpus_lists.py.
+# Derived from the CORPUS only (not RES), so system code may use it.
+10/2012/QH13
+104/2020/QH14
+12/2012/QH13
+122/2020/QH14
+35/2002/QH10
+38/2013/QH13
+41/2024/QH15
+45/2019/QH14
+50/2024/QH15
+54/2022/QH15
+58/2014/QH13
+69/2020/QH14
+71/2006/QH11
+72/2006/QH11
+74/2006/QH11
+74/2014/QH13
+76/2006/QH11
+80/2019/QH14
+84/2007/QH11
+84/2015/QH13
+93/2015/QH13
+99/2023/QH15
