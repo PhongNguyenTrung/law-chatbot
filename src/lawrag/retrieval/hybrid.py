@@ -162,19 +162,24 @@ class HybridRetriever:
 
     def _stage1(self, query: str, fetch_k: int) -> list[tuple[Chunk, float]]:
         q_dense = query.lower() if self.lowercase_query else query
+        has_dense = self.dense_index is not None and self.dense_weight > 0.0
+        has_bm25 = self.bm25_index is not None and self.bm25_weight > 0.0
+        if not has_dense and not has_bm25:
+            raise RuntimeError("HybridRetriever requires at least one of dense_index or bm25_index.")
+
+        # Per ADR-0002: when fusing both Dense and BM25, fetch a wider per-branch pool (at least 100
+        # or 2x fetch_k) before RRF truncation so chunks ranked 51..100 in one branch still contribute.
+        branch_k = max(fetch_k * 2, 100) if (has_dense and has_bm25) else fetch_k
         ranked_lists: list[list[tuple[Chunk, float]]] = []
         weights: list[float] = []
 
-        if self.dense_index is not None and self.dense_weight > 0.0:
-            ranked_lists.append(self.dense_index.search(q_dense, top_k=fetch_k))
+        if has_dense:
+            ranked_lists.append(self.dense_index.search(q_dense, top_k=branch_k))
             weights.append(self.dense_weight)
 
-        if self.bm25_index is not None and self.bm25_weight > 0.0:
-            ranked_lists.append(self.bm25_index.search(query, top_k=fetch_k))
+        if has_bm25:
+            ranked_lists.append(self.bm25_index.search(query, top_k=branch_k))
             weights.append(self.bm25_weight)
-
-        if not ranked_lists:
-            raise RuntimeError("HybridRetriever requires at least one of dense_index or bm25_index.")
 
         if len(ranked_lists) == 1:
             return ranked_lists[0][:fetch_k]

@@ -36,7 +36,7 @@ Chúng tôi thiết kế bộ chia đoạn theo cấu trúc văn bản pháp lu�
    * Nếu một Điều dài quá ngưỡng `max_words = 200` (`overlap_words = 25`, đảm bảo vừa khít cửa sổ 256 subword tokens của PhoBERT), tách tiếp theo từng **Khoản** bên trong Điều đó, đồng thời lặp lại câu dẫn đầu (`Điều X. ...`) cho các chunk con của Điều đó (không lặp dòng đầu với `Phần mở đầu` hay văn bản không có Điều).
    * Với 26,66% văn bản hành chính không chia theo "Điều" (như Thông báo, Công văn, Kế hoạch), chia theo các mục số La Mã (`I.`, `II.`) hoặc đoạn văn theo ngưỡng độ dài.
 3. **Gắn Contextual Prefix vào đầu mỗi chunk:**
-   Mỗi chunk đều được gắn dòng tiêu đề chuẩn hoá ở đầu nội dung và trong metadata:
+   Mỗi chunk đều được gắn dòng tiêu đề chuẩn hoá ở đầu nội dung và trong metadata (kèm `(năm <year>)` khi số hiệu khuyết năm ban hành như `595/QĐ-BHXH`):
    `[Văn bản: <doc_id> | <Tên/Trích yếu văn bản> | <Chương/Điều>]`
 
 ---

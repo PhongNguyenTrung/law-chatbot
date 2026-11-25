@@ -19,14 +19,17 @@ from pathlib import Path
 from typing import Iterable
 
 from lawrag.chunking.fixed_size import Chunk
-from lawrag.data.corpus import VI_LOWER, VI_UPPER, read_corpus_doc
+from lawrag.data.corpus import VI_LOWER, VI_UPPER, YEAR_IN_ID_RE, read_corpus_doc
 
-# v2: max_words=200 (fits 256-token PhoBERT window), lead repeated only on real headings,
-# mid-sentence ProperNoun wraps joined, NFC-deterministic file ordering.
-LEGAL_CHUNKER_VERSION = 2
+# v3: Unicode dash normalization, wrapped doc-type header title recovery, digit-to-lowercase wrap fix,
+# issue-year tag in prefix for year-less document IDs.
+LEGAL_CHUNKER_VERSION = 3
 
-# Unwrap mid-sentence hard line breaks: a lowercase letter (or comma/semicolon) followed by a newline
-# and either a lowercase continuation OR a non-heading capitalized word (e.g. "hệ thống\nOnline Banking").
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+
+# Unwrap mid-sentence hard line breaks:
+# 1) lowercase letter (or comma/semicolon) followed by a newline and a non-heading word (lower or ProperNoun)
+# 2) digit or '%' followed by a newline and a non-heading lowercase word (e.g. "ngày 23\ntháng 10")
 _STRUCTURAL_LINE_START = (
     r"(?:Phần|PHẦN|Chương|CHƯƠNG|Mục|MỤC|Điều|ĐIỀU)\s+[IVXLCDM\d]+"
     r"|(?:Căn\s+cứ|Xét\s+đề\s+nghị|Theo\s+đề\s+nghị|Nơi\s+nhận)\b"
@@ -36,6 +39,9 @@ _STRUCTURAL_LINE_START = (
 )
 _HARD_WRAP_RE = re.compile(
     rf"([{VI_LOWER},;])\n[ \t]*(?!(?:{_STRUCTURAL_LINE_START}))([{VI_LOWER}{VI_UPPER}])"
+)
+_DIGIT_WRAP_RE = re.compile(
+    rf"([0-9%])\n[ \t]*(?!(?:{_STRUCTURAL_LINE_START}))([{VI_LOWER}])"
 )
 _MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
 
@@ -52,12 +58,13 @@ _DOC_TYPE_HEAD_RE = re.compile(
 
 
 def clean_legal_text(raw_text: str) -> str:
-    """Normalize to NFC, unwrap mid-sentence hard line breaks, and preserve structural newlines."""
-    text = unicodedata.normalize("NFC", raw_text).replace("\r\n", "\n").replace("\r", "\n")
+    """Normalize to NFC + ASCII hyphens, unwrap mid-sentence hard line breaks, and preserve structural newlines."""
+    text = _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", raw_text)).replace("\r\n", "\n").replace("\r", "\n")
     prev = None
     while prev != text:
         prev = text
         text = _HARD_WRAP_RE.sub(r"\1 \2", text)
+        text = _DIGIT_WRAP_RE.sub(r"\1 \2", text)
     lines = [_MULTI_SPACE_RE.sub(" ", ln).strip() for ln in text.splitlines()]
     cleaned: list[str] = []
     blank_run = 0
@@ -78,15 +85,20 @@ def extract_doc_title(cleaned_text: str, max_chars: int = 160) -> str:
     m = _DOC_TYPE_HEAD_RE.search(head)
     if not m:
         return ""
-    tail = head[m.start() :]
-    lines: list[str] = []
+    doc_kind = re.sub(r"\s+", " ", m.group(1)).strip()
+    tail = head[m.end() :]
+    lines: list[str] = [doc_kind]
     for ln in tail.splitlines():
         s = ln.strip()
-        if not s:
+        if not s or re.match(r"^[-_*=]{3,}$", s):
             if len(lines) >= 2:
                 break
             continue
-        if re.match(r"^(?:Căn cứ|Xét đề nghị|Theo đề nghị|Điều\s+1\b|Chương\s+I\b)", s, re.IGNORECASE):
+        if re.match(
+            r"^(?:Căn cứ|Xét đề nghị|Theo đề nghị|Điều\s+1\b|Chương\s+I\b|Phần\s+I\b|Kính gửi\b|\d+\.\s)",
+            s,
+            re.IGNORECASE,
+        ):
             break
         lines.append(s)
         if len(" ".join(lines)) >= max_chars:
@@ -176,8 +188,9 @@ def _split_section_block(
     return chunks
 
 
-def _format_prefix(doc_id: str, title: str, section: str) -> str:
-    parts = [f"Văn bản: {doc_id}"]
+def _format_prefix(doc_id: str, title: str, section: str, year: int | None = None) -> str:
+    id_label = f"{doc_id} (năm {year})" if (year and not YEAR_IN_ID_RE.search(doc_id)) else doc_id
+    parts = [f"Văn bản: {id_label}"]
     if title:
         parts.append(title)
     if section:
@@ -191,6 +204,7 @@ def split_legal_document(
     max_words: int = 200,
     overlap_words: int = 25,
     add_prefix: bool = True,
+    year: int | None = None,
 ) -> list[tuple[str, str]]:
     """Split one legal document into `(section_label, chunk_text)` pairs."""
     cleaned = clean_legal_text(raw_text)
@@ -232,7 +246,7 @@ def split_legal_document(
 
     results: list[tuple[str, str]] = []
     for sec_label, block, has_lead in raw_sections:
-        prefix = _format_prefix(doc_id, title, sec_label) if add_prefix else ""
+        prefix = _format_prefix(doc_id, title, sec_label, year=year) if add_prefix else ""
         prefix_words = len(prefix.split()) if prefix else 0
         body_budget = max(50, max_words - prefix_words)
         pieces = _split_section_block(
@@ -276,6 +290,7 @@ def build_legal_chunks(
             max_words=max_words,
             overlap_words=overlap_words,
             add_prefix=add_prefix,
+            year=meta.year,
         ):
             chunks.append(
                 Chunk(

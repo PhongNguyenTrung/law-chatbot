@@ -15,10 +15,15 @@ from pathlib import Path
 from lawrag.data.corpus import YEAR_IN_ID_RE, extract_doc_numbers, read_corpus_doc
 
 _LAW_HEAD_RE = re.compile(r"^[ \t]*(BỘ\s+LUẬT|LUẬT)(?:[ \t]+([^\n]+))?[ \t]*$", re.MULTILINE)
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+
+
+def _norm_hyphens(s: str) -> str:
+    return _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", str(s)))
 
 
 def _norm_title(s: str) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s)).strip().lower()
+    return re.sub(r"\s+", " ", _norm_hyphens(s)).strip().lower()
 
 
 @lru_cache(maxsize=4)
@@ -54,7 +59,11 @@ def build_corpus_law_title_entries(corpus_dir: str) -> tuple[tuple[str, str, int
                 if name_lines:
                     break
                 continue
-            if re.match(r"^(?:Căn cứ|Chương\s+I|Điều\s+1|Luật\s+số|Quốc\s+hội)", s, re.IGNORECASE):
+            if re.match(r"^(?:Của\s+Quốc\s+hội|Luật\s+số|Số\s*:)", s, re.IGNORECASE):
+                if name_lines:
+                    break
+                continue
+            if re.match(r"^(?:Căn cứ|Chương\s+I|Điều\s+1|Quốc\s+hội)", s, re.IGNORECASE):
                 break
             if any(ch.islower() for ch in s):
                 break
@@ -82,7 +91,7 @@ def _explicit_year_for_id(doc_id: str, query: str) -> int | None:
     m_in = YEAR_IN_ID_RE.search(doc_id)
     if m_in:
         return int(m_in.group(1))
-    s = unicodedata.normalize("NFC", query)
+    s = _norm_hyphens(query)
     pat = re.compile(rf"(?<![\w/]){re.escape(doc_id)}(?!\w|-\w)", re.IGNORECASE)
     for m in pat.finditer(s):
         tail = s[m.end() : m.end() + 40]
@@ -99,17 +108,18 @@ def _explicit_year_for_id(doc_id: str, query: str) -> int | None:
 def extract_query_doc_hints(query: str, corpus_dir: str | Path | None = None) -> dict[str, int | None]:
     """Extract `{doc_id: required_year_or_None}` mentioned in a user query.
 
-    Uses generic document-number patterns + corpus-derived National Assembly law titles,
-    checking word boundaries and preserving any explicit issue year so year-less IDs like
+    Normalizes Unicode hyphens (`U+2011` etc.) first so citations like `15/2024/TT‑NHNN`
+    are parsed intact, and preserves explicit issue years so year-less IDs like
     `145/QĐ-TTG` or `14/VBHN-VPQH` never boost a different year's file.
     """
+    q_clean = _norm_hyphens(query)
     hints: dict[str, int | None] = {}
-    for did in extract_doc_numbers(query):
-        hints[did] = _explicit_year_for_id(did, query)
+    for did in extract_doc_numbers(q_clean):
+        hints[did] = _explicit_year_for_id(did, q_clean)
 
     if corpus_dir is not None:
         entries = build_corpus_law_title_entries(str(Path(corpus_dir).resolve()))
-        q_low = _norm_title(query)
+        q_low = _norm_title(q_clean)
         for title_key, doc_id, yr in entries:
             if re.search(rf"(?<!\w){re.escape(title_key)}(?!\w)", q_low):
                 hints.setdefault(doc_id, yr)

@@ -137,10 +137,11 @@ class DenseFaissIndex:
             raise RuntimeError("Index is not built or loaded.")
         qvec = self.encode_texts([query], batch_size=1, show_progress=False)
         scores, idxs = self.index.search(qvec, top_k)
+        sign = -1.0 if self.metric == "l2" else 1.0
         results: list[tuple[Chunk, float]] = []
         for idx, score in zip(idxs[0], scores[0]):
             if 0 <= idx < len(self.chunks):
-                results.append((self.chunks[int(idx)], float(score)))
+                results.append((self.chunks[int(idx)], sign * float(score)))
         return results
 
     def search_batch(self, queries: list[str], top_k: int = 5, batch_size: int = 128) -> list[list[tuple[Chunk, float]]]:
@@ -148,10 +149,11 @@ class DenseFaissIndex:
             raise RuntimeError("Index is not built or loaded.")
         qvecs = self.encode_texts(queries, batch_size=batch_size, show_progress=False)
         scores_mat, idxs_mat = self.index.search(qvecs, top_k)
+        sign = -1.0 if self.metric == "l2" else 1.0
         batch_results: list[list[tuple[Chunk, float]]] = []
         for idxs, scores in zip(idxs_mat, scores_mat):
             row = [
-                (self.chunks[int(idx)], float(score))
+                (self.chunks[int(idx)], sign * float(score))
                 for idx, score in zip(idxs, scores)
                 if 0 <= idx < len(self.chunks)
             ]

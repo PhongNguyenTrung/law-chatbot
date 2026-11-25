@@ -28,8 +28,9 @@ from lawrag.data.corpus import extract_doc_numbers
 from lawrag.index.dense_faiss import chunks_fingerprint
 
 # Bump whenever tokenization rules change so `bm25_dir_for_config` never reuses a stale index.
-BM25_VERSION = 2
+BM25_VERSION = 3
 
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
 _TOKEN_RE = re.compile(
     r"[0-9a-zàáảãạăằắẳẵặâầấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/_-]+",
     re.IGNORECASE,
@@ -61,8 +62,8 @@ def _get_pyvi():
 
 
 def word_segment_vi(text: str) -> str:
-    """Apply `pyvi.ViTokenizer.tokenize` if installed, else return NFC text unchanged."""
-    s = unicodedata.normalize("NFC", str(text))
+    """Apply `pyvi.ViTokenizer.tokenize` if installed, else return NFC + ASCII-hyphen text."""
+    s = _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", str(text)))
     seg = _get_pyvi()
     return seg(s) if seg is not None else s
 
@@ -89,7 +90,7 @@ def word_segment_vi_batch(texts: list[str]) -> list[str]:
 
 def tokenize_vi_legal(text: str, use_pyvi: bool = True) -> list[str]:
     """Tokenize Vietnamese legal text while keeping document numbers & slash codes intact."""
-    s = unicodedata.normalize("NFC", str(text))
+    s = _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", str(text)))
     # Extract canonical document numbers + raw slash codes BEFORE `pyvi` splits around `/`.
     preserved: list[str] = []
     for code in _SLASH_CODE_RE.findall(s):
