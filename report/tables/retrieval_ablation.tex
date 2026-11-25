@@ -1,0 +1,22 @@
+% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá tầng truy hồi trên tập \texttt{covered} (69 câu hỏi có văn bản đích trong kho, không thuộc \texttt{test}). Hạng \(k\) tính theo văn bản duy nhất.}
+\label{tab:retrieval_ablation}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}Xrrrrr}
+\toprule
+\textbf{Mã} & \textbf{Cấu hình truy hồi} & \textbf{Hit@1} & \textbf{Hit@5} & \textbf{Hit@10} & \textbf{MRR@10} & \textbf{TG (s)} \\
+\midrule
+E0 & 2.000 ký tự, chữ thường + \texttt{vietnamese-sbert} (L2) & -- & -- & -- & -- & -- \\
+E1 & Chia theo Điều/Khoản (200 từ) + tiêu đề + \texttt{vietnamese-sbert} (L2) & -- & -- & -- & -- & -- \\
+E2a & Chia theo Điều/Khoản + \texttt{vietnamese-bi-encoder} (\texttt{pyvi}, IP) & -- & -- & -- & -- & -- \\
+E2b & Chia theo Điều/Khoản + \texttt{BAAI/bge-m3} (IP) & -- & -- & -- & -- & -- \\
+E3a & Chia theo Điều/Khoản + BM25 (\texttt{bm25s} + \texttt{pyvi}) & \textbf{0,3478} & \textbf{0,5072} & \textbf{0,6087} & \textbf{0,4262} & 1,42 \\
+E3 & Kết hợp BM25 + \texttt{vietnamese-bi-encoder} qua RRF & -- & -- & -- & -- & -- \\
+E4 & E3 + Cross-Encoder \texttt{bge-reranker-v2-m3} (top-50) & -- & -- & -- & -- & -- \\
+E5 & E4 + ưu tiên số hiệu và tên luật (đối chiếu năm) & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}

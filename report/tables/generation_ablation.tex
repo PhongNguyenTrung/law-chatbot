@@ -1,0 +1,23 @@
+% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá câu trả lời đầu-cuối trên tập \texttt{dev} (100 câu). Độ đo Cosine tính cố định bằng \texttt{keepitreal/vietnamese-sbert}.}
+\label{tab:generation_ablation_dev}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}Xrrrrrr}
+\toprule
+\textbf{Mã} & \textbf{Cấu hình hệ thống} & \textbf{Cosine} & \textbf{Jaccard} & \textbf{Overlap} & \textbf{BLEU} & \textbf{ROUGE-L} & \textbf{Từ TB} \\
+\midrule
+E0 & Baseline gốc (\texttt{Qwen1.5-1.8B}, lẫn \emph{prompt}, 256 token) & -- & -- & -- & -- & -- & -- \\
+E0b & Baseline tách bỏ \emph{prompt} lặp lại (256 token) & -- & -- & -- & -- & -- & -- \\
+\midrule
+E5b & Truy hồi E5 + \texttt{Qwen1.5-1.8B} (tách \emph{prompt}, 256 token) & -- & -- & -- & -- & -- & -- \\
+\midrule
+E6 & Truy hồi E5 + \texttt{Qwen2.5-3B-Instruct} (\emph{chat template}, 256 token) & -- & -- & -- & -- & -- & -- \\
+E7 & E6 + \emph{prompt} pháp lý ``Căn cứ theo\dots{}'' & -- & -- & -- & -- & -- & -- \\
+E8 & E7 + mở rộng \texttt{max\_new\_tokens = 768} & -- & -- & -- & -- & -- & -- \\
+E9 & E8 + gộp nhãn nguồn, khử trùng và đảo thứ tự ngữ cảnh & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}

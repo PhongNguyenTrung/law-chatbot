@@ -1,9 +1,31 @@
 \section{Thực nghiệm}
 \label{sec:exp}
-\subsection{Thiết lập}
-% Phần cứng (Colab L4/A100), số câu hỏi dùng (dev 100, test 200).
-\subsection{Đánh giá truy hồi}
-% \input{tables/retrieval_ablation}
-\subsection{Đánh giá câu trả lời}
-% \input{tables/generation_ablation}
-\subsection{Kết quả cuối trên tập test}
+
+\subsection{Thiết lập thực nghiệm}
+\label{subsec:exp_setup}
+
+Toàn bộ thí nghiệm được khai báo qua các tệp cấu hình trong \texttt{configs/*.yaml} với hạt giống ngẫu nhiên cố định \texttt{seed = 42} (từng câu hỏi khi sinh có lấy mẫu được đặt hạt giống \(42 + \text{qid}\)). Quá trình mã hoá kho văn bản (682.687 \emph{chunk}), xếp hạng lại và sinh câu trả lời chạy trên Google Colab GPU NVIDIA L4 (24\,GB VRAM); riêng chỉ mục từ khoá BM25 (E3a) chạy trực tiếp trên CPU.
+
+Theo thiết kế ở Mục~\ref{subsec:eval_sets}, chúng tôi sử dụng bốn tập đánh giá đã đóng băng tại \texttt{configs/eval\_v2.json}:
+\begin{itemize}
+    \item Tập \texttt{covered} (69 câu không thuộc \texttt{test}, có văn bản đích nằm trong 16.439 tệp \texttt{export\_1}): dùng để so sánh các cấu hình truy hồi E0--E5 theo Hit@1, Hit@5, Hit@10 và MRR@10 tính trên văn bản duy nhất.
+    \item Tập \texttt{dev} (100 câu ngẫu nhiên): dùng để so sánh chất lượng câu trả lời đầu-cuối từ E0 đến E9 trên 5 độ đo của đề bài. Độ đo Cosine Similarity luôn tính bằng mô hình cố định \texttt{keepitreal/vietnamese-sbert}.
+    \item Tập \texttt{test} (200 câu ngẫu nhiên, đáp ứng yêu cầu tối thiểu 100 cặp câu hỏi của đề bài) và \texttt{covered\_test} (6 câu thuộc \texttt{test} có văn bản trong kho): giữ đóng băng trong suốt quá trình phát triển và chỉ chạy một lần cho Baseline cùng cấu hình tốt nhất.
+\end{itemize}
+
+Mọi bảng dưới đây được sinh tự động từ các tệp \texttt{results/*\_summary.json} qua chương trình \texttt{scripts/make\_tables.py}.
+
+\subsection{Đánh giá tầng truy hồi}
+\label{subsec:exp_retrieval}
+
+\input{tables/retrieval_ablation}
+
+\subsection{Đánh giá sinh câu trả lời và tích hợp ngữ cảnh}
+\label{subsec:exp_generation}
+
+\input{tables/generation_ablation}
+
+\subsection{Kết quả cuối trên tập kiểm thử đóng băng}
+\label{subsec:exp_test}
+
+\input{tables/final_test_results}

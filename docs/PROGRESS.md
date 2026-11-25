@@ -59,9 +59,10 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Ứng dụng giao diện **Gradio** (`app/gradio_app.py` kế thừa `RAGPipeline`, tương thích Gradio 4.x/5.x, hiển thị câu trả lời, thời gian phản hồi, thẻ đóng/mở căn cứ pháp lý HTML-safe kèm tô sáng từ khoá và 9 câu hỏi mẫu bao quát cả trong kho lẫn kiểm tra chống ảo giác ngoài kho; hỗ trợ cả `--retrieval-only` trên CPU).
 - [x] Notebook Demo chạy 1-click trên Colab (`notebooks/05_demo_colab.ipynb`: tự động nạp chỉ mục dựng sẵn trên Google Drive, in trình diễn 5 câu hỏi mẫu ngay trong output notebook và mở giao diện Web Gradio `share=True`) kèm unit tests (`tests/test_phase5_demo.py`).
 
-### Giai đoạn 6 — Hoàn thiện Báo cáo LaTeX (5.0 điểm) (28/11 – 29/11) ⏳
-- [ ] Script tự động xuất bảng LaTeX từ `results/*.csv` (`scripts/make_tables.py`).
-- [ ] Viết đầy đủ các mục Phương pháp, Thực nghiệm, Phân tích lỗi và Hướng dẫn chạy.
+### Giai đoạn 6 — Hoàn thiện Báo cáo LaTeX (5.0 điểm) (25/11 – 29/11) ⏳
+- [x] Script tự động xuất bảng LaTeX `booktabs` & biểu đồ từ `results/*_summary.json` (`scripts/make_tables.py` + `tests/test_make_tables.py`).
+- [x] Viết hoàn chỉnh Mục 4 Phương pháp cải tiến E1→E9 (`report/sections/04_phuong_phap.tex`) và Mục 5.1 Thiết lập thực nghiệm + khung bảng tự động (`report/sections/05_thuc_nghiem.tex`), biên dịch sạch bằng `tectonic` không tràn lề.
+- [ ] Điền bình luận phân tích số liệu Mục 5, Phân tích lỗi Mục 6 và Hướng dẫn chạy Mục 7 sau khi đồng bộ kết quả GPU Colab.
 - [ ] Kiểm tra chéo toàn bộ số liệu và đóng gói nộp bài trước **29/11 23:59**.
 
 ---
