@@ -17,7 +17,7 @@ import unicodedata
 
 from lawrag.chunking.fixed_size import Chunk
 
-_INLINE_PREFIX_RE = re.compile(r"^\[Văn bản:\s*([^\]]+)\]\s*\n?", re.UNICODE)
+_INLINE_PREFIX_RE = re.compile(r"^\[Văn bản:\s*([^\n]+)\](?:[ \t]*\n|$)", re.UNICODE)
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
@@ -66,7 +66,7 @@ def reorder_lost_in_the_middle(chunks: list[Chunk]) -> list[Chunk]:
     """Place highest-ranked chunks at the edges of the context window (`[0, 2, 4, ..., 3, 1]`).
 
     Rank #1 (`chunks[0]`) stays first (primacy) and Rank #2 (`chunks[1]`) moves to the end
-    (recency, right before the user question), mitigating middle-context attention decay.
+    (recency, last in the context block), mitigating middle-context attention decay.
     """
     if len(chunks) <= 2:
         return list(chunks)

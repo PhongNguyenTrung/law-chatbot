@@ -1,0 +1,49 @@
+# E5b: End-to-End bridge isolating Phase 3 Retrieval gains BEFORE upgrading the LLM
+# Uses Best Retrieval (E5) + E0b's exact Qwen/Qwen1.5-1.8B clean generator (`return_new_tokens_only: true`).
+experiment_id: E5b_best_retrieval_base_llm
+seed: 42
+
+chunking:
+  method: legal_structure
+  max_words: 200
+  overlap_words: 25
+  add_prefix: true
+
+retrieval:
+  method: hybrid_rerank
+  embedding_model: bkai-foundation-models/vietnamese-bi-encoder
+  metric: ip
+  normalize_embeddings: true
+  word_segment_dense: true
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  bm25_use_pyvi: true
+  dense_weight: 1.0
+  bm25_weight: 1.0
+  rrf_k: 60
+  candidate_k: 50
+  doc_boost: 0.015
+  rerank_doc_boost: 1.5
+  reranker_model: BAAI/bge-reranker-v2-m3
+  reranker_batch_size: 32
+  reranker_max_length: 512
+  top_k: 5
+
+generation:
+  model_id: Qwen/Qwen1.5-1.8B
+  use_chat_template: false
+  prompt_style: baseline
+  return_new_tokens_only: true
+  max_new_tokens: 256
+  do_sample: true
+  temperature: 0.7
+  top_k: 50
+  top_p: 1.0
+  dtype: float32
+  context_mode: raw
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert
+  splits:
+    dev: 100
+    test: 200

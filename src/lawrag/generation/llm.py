@@ -20,6 +20,8 @@ For Phase 4 (E6-E9):
 
 from __future__ import annotations
 
+import copy
+
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.generation.context import prepare_context_chunks
 from lawrag.generation.prompts import format_baseline_prompt, format_legal_prompt
@@ -133,6 +135,11 @@ class HuggingFaceGenerator:
         # RNG so that a lazy load inside the first generate_one() does not shift that answer's sampling
         # (otherwise a resumed run would sample its first new question differently).
         cuda_devices = list(range(torch.cuda.device_count())) if torch.cuda.is_available() else []
+        # Fail fast: count parameters on the meta device (no weights allocated or downloaded).
+        from transformers import AutoConfig
+
+        with torch.device("meta"):
+            self.check_param_budget(AutoModelForCausalLM.from_config(AutoConfig.from_pretrained(self.model_id)), self.model_id)
         with torch.random.fork_rng(devices=cuda_devices):
             model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype=dtype)
             self.check_param_budget(model, self.model_id)
@@ -165,24 +172,45 @@ class HuggingFaceGenerator:
         inputs = self._tokenizer(prompt_text, return_tensors="pt")
         inputs = {k: v.to(self._model.device) for k, v in inputs.items()}
 
-        gen_kwargs: dict = {
-            "max_new_tokens": self.max_new_tokens,
-            "do_sample": self.do_sample,
-            "pad_token_id": self._tokenizer.pad_token_id,
-        }
-        if self.do_sample:
-            gen_kwargs.update(temperature=self.temperature, top_k=self.top_k, top_p=self.top_p)
+        base_gen_cfg = getattr(self._model, "generation_config", None)
+        if base_gen_cfg is not None:
+            gen_cfg = copy.deepcopy(base_gen_cfg)
+            gen_cfg.max_new_tokens = self.max_new_tokens
+            gen_cfg.do_sample = self.do_sample
+            gen_cfg.pad_token_id = self._tokenizer.pad_token_id
+            if self.do_sample:
+                gen_cfg.temperature = self.temperature
+                gen_cfg.top_k = self.top_k
+                gen_cfg.top_p = self.top_p
+            else:
+                # Reset to canonical GenerationConfig defaults so validate() emits no warnings or NoneType errors
+                gen_cfg.temperature = 1.0
+                gen_cfg.top_p = 1.0
+                gen_cfg.top_k = 50
+            if self.repetition_penalty != 1.0:
+                gen_cfg.repetition_penalty = self.repetition_penalty
+            call_kwargs: dict = {"generation_config": gen_cfg}
         else:
-            # Override model generation_config sampling defaults cleanly when greedy decoding is requested
-            gen_kwargs.update(temperature=None, top_p=None, top_k=None)
-        if self.repetition_penalty != 1.0:
-            gen_kwargs["repetition_penalty"] = self.repetition_penalty
+            call_kwargs = {
+                "max_new_tokens": self.max_new_tokens,
+                "do_sample": self.do_sample,
+                "pad_token_id": self._tokenizer.pad_token_id,
+            }
+            if self.do_sample:
+                call_kwargs.update(temperature=self.temperature, top_k=self.top_k, top_p=self.top_p)
+            if self.repetition_penalty != 1.0:
+                call_kwargs["repetition_penalty"] = self.repetition_penalty
 
         with torch.no_grad():
-            output_ids = self._model.generate(**inputs, **gen_kwargs)[0]
+            output_ids = self._model.generate(**inputs, **call_kwargs)[0]
 
-        # Same post-processing as transformers TextGenerationPipeline (ReturnType.NEW_TEXT / FULL_TEXT).
         decode_kw = {"skip_special_tokens": True, "clean_up_tokenization_spaces": True}
+        if self.use_chat_template and self.return_new_tokens_only:
+            # Chat templates end on a special token boundary (`<|im_start|>assistant\n`); decode new token IDs directly.
+            input_seq_len = int(inputs["input_ids"].shape[1])
+            return self._tokenizer.decode(output_ids[input_seq_len:], **decode_kw).strip()
+
+        # Exact post-processing of transformers TextGenerationPipeline for non-chat baseline reproduction (E0/E0b/E5b).
         text = self._tokenizer.decode(output_ids, **decode_kw)
         prompt_len = len(self._tokenizer.decode(inputs["input_ids"][0], **decode_kw))
         new_text = text[prompt_len:]

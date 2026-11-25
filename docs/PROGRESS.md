@@ -87,8 +87,10 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 | Mã TN | Tập | Retrieval | LLM (< 4B) | Prompt / Max tokens | Cosine | Jaccard | Overlap | BLEU | ROUGE-L |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
-| **E0** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline / 256 | — | — | — | — | — |
-| **E6** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Baseline + chat tpl / 256 | — | — | — | — | — |
+| **E0** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline (`full_text`) / 256 | — | — | — | — | — |
+| **E0b** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline (`new_tokens`) / 256 | — | — | — | — | — |
+| **E5b** | dev (100) | Best Retrieval (E5) | `Qwen1.5-1.8B` | Baseline (`new_tokens`) / 256 | — | — | — | — | — |
+| **E6** | dev (100) | Best Retrieval (E5) | `Qwen2.5-3B-Instruct` | Baseline + chat tpl / 256 | — | — | — | — | — |
 | **E7** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 256 | — | — | — | — | — |
 | **E8** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 768 | — | — | — | — | — |
 | **E9** | dev (100) | Best + Context fmt | `Qwen2.5-3B-Instruct` | Pháp lý + nhãn nguồn / 768 | — | — | — | — | — |

@@ -14,7 +14,7 @@ import yaml
 
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import get_paths
-from lawrag.generation.context import strip_inline_chunk_prefix
+from lawrag.generation.context import deduplicate_chunks, strip_inline_chunk_prefix
 from lawrag.generation.llm import HuggingFaceGenerator
 from lawrag.retrieval.factory import load_retriever_for_config
 
@@ -96,19 +96,24 @@ class RAGPipeline:
         if self.generate_fn is None:
             raise RuntimeError("RAGPipeline was initialized with load_llm=False; cannot generate answer.")
         k = top_k or self.top_k
-        t0 = time.time()
+        t0 = time.perf_counter()
         scored_chunks = self.retrieve_fn(question, k)
         chunks = [c for c, _ in scored_chunks]
         ans = self.generate_fn(question, chunks)
-        elapsed = round(time.time() - t0, 3)
+        elapsed = round(time.perf_counter() - t0, 3)
 
         citations: list[CitationItem] = []
-        for idx, (chunk, score) in enumerate(scored_chunks, start=1):
+        dedup_ids = {c.chunk_id for c in deduplicate_chunks(chunks)}
+        rank_num = 0
+        for chunk, score in scored_chunks:
+            if chunk.chunk_id not in dedup_ids:
+                continue
+            rank_num += 1
             inline_meta, body = strip_inline_chunk_prefix(chunk.text)
             header = inline_meta or chunk.doc_id or chunk.filename
             citations.append(
                 CitationItem(
-                    rank=idx,
+                    rank=rank_num,
                     doc_id=chunk.doc_id,
                     section=chunk.section,
                     year=chunk.year,
