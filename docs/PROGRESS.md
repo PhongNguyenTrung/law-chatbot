@@ -38,12 +38,14 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Tạo notebook Colab [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) và viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
 - [ ] Chạy [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) trên Colab GPU L4 để điền số thực nghiệm E0 & E0b vào bảng dưới.
 
-### Giai đoạn 3 — Cải thiện Retrieval (23/11 – 24/11) ⏳
-- [ ] **E1**: Làm sạch văn bản (nối dòng bị ngắt cứng), trích xuất metadata số hiệu văn bản từ tên file/nội dung, chia đoạn theo cấu trúc **Điều / Khoản** kèm prefix tiêu đề văn bản.
-- [ ] **E2**: Thử nghiệm & so sánh các mô hình Embedding tiếng Việt (`vietnamese-sbert`, `bkai-foundation-models/vietnamese-bi-encoder`, `BAAI/bge-m3`).
-- [ ] **E3**: Truy hồi lai (Hybrid Search) kết hợp **BM25** (tách từ tiếng Việt) + **Dense Vector** qua Reciprocal Rank Fusion (RRF).
-- [ ] **E4**: Xếp hạng lại (Cross-Encoder Reranker) từ top-50 xuống top-$k$.
-- [ ] **E5**: Nhận diện số hiệu văn bản trong câu hỏi để lọc/ưu tiên (Metadata Filtering / Boosting).
+### Giai đoạn 3 — Cải thiện Retrieval (23/11 – 24/11) ✅ (Code & Notebook sẵn sàng; đã có kết quả BM25 local trên `covered=69`, chờ chạy GPU Colab cho Dense/Hybrid/Rerank)
+- [x] **E1**: Bộ chia đoạn pháp lý (`src/lawrag/chunking/legal_structure.py`: nối dòng ngắt cứng, trích tiêu đề, tách theo Chương/Điều/Khoản `max_words=320, overlap_words=40`, gắn prefix `[Văn bản: <doc_id> | <title> | <section>]`) → tạo **369.028 chunks** trên 16.439 tệp trong 29 giây (`configs/e1_legal_chunk.yaml`).
+- [x] **E2**: Cấu hình so sánh mô hình Embedding tiếng Việt (`configs/e2a_bkai.yaml` — `vietnamese-bi-encoder`, `configs/e2b_bgem3.yaml` — `bge-m3`).
+- [x] **E3**: Chỉ mục thưa BM25 tiếng Việt (`src/lawrag/index/bm25.py`, backend `bm25s` + `pyvi` giữ nguyên số hiệu VBPL) & Bộ truy hồi lai Weighted RRF (`src/lawrag/retrieval/hybrid.py`, `configs/e3a_bm25_only.yaml`, `configs/e3_hybrid.yaml`). Đã benchmark **E3a (BM25 only)** trên toàn bộ 369k chunks ở local: **Hit@1 = 0,2609 · Hit@5 = 0,5507 · Hit@10 = 0,6957 · MRR@10 = 0,3872** (tốc độ 1,05s / 69 câu).
+- [x] **E4**: Cross-Encoder Reranker (`src/lawrag/retrieval/rerank.py`, `BAAI/bge-reranker-v2-m3`, `configs/e4_rerank.yaml`) từ top-50 xuống top-$k$.
+- [x] **E5**: Bộ trích xuất số hiệu & tên Luật tự động hoàn toàn từ kho văn bản `export_1/` (`src/lawrag/retrieval/doc_filter.py`: tự trích 54 alias Luật Quốc hội, vượt qua `tests/test_system_boundary.py`) + Metadata Boosting (`configs/e5_doc_boost.yaml`).
+- [x] Factory thống nhất (`src/lawrag/retrieval/factory.py`), cập nhật `scripts/build_index.py` & `scripts/run_eval.py`, 68/68 unit tests pass, và tạo notebook Colab [`notebooks/03_retrieval_ablation.ipynb`](../notebooks/03_retrieval_ablation.ipynb).
+- [ ] Chạy [`notebooks/03_retrieval_ablation.ipynb`](../notebooks/03_retrieval_ablation.ipynb) trên Colab GPU L4 để điền đầy đủ kết quả E1 → E5 vào bảng dưới.
 
 ### Giai đoạn 4 — Cải thiện Generation & Tích hợp ngữ cảnh (25/11 – 26/11) ⏳
 - [ ] **E6**: Thay LLM base (`Qwen1.5-1.8B`) bằng Instruct LLM < 4B (`Qwen2.5-3B-Instruct`), dùng đúng chat template và tách bỏ phần prompt khỏi câu trả lời.
@@ -70,7 +72,8 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 | **E0** | `e0_baseline.yaml` | 2000 ký tự, lower | `vietnamese-sbert` (top-5) | — | — | — | — | — | Baseline gốc |
 | **E1** | `e1_legal_chunk.yaml` | Theo Điều/Khoản + prefix | `vietnamese-sbert` | — | — | — | — | — | Giữ cấu trúc & chữ hoa |
 | **E2a** | `e2_bkai.yaml` | Theo Điều/Khoản + prefix | `vietnamese-bi-encoder` | — | — | — | — | — | Đổi embedding |
-| **E2b** | `e2_bgem3.yaml` | Theo Điều/Khoản + prefix | `bge-m3` | — | — | — | — | — | Đổi embedding |
+| **E2b** | `e2b_bgem3.yaml` | Theo Điều/Khoản + prefix | `bge-m3` | — | — | — | — | — | Đổi embedding |
+| **E3a** | `e3a_bm25_only.yaml` | Theo Điều/Khoản + prefix | BM25 (`bm25s`, không pyvi, local) | — | 0.2609 | 0.5507 | 0.6957 | 0.3872 | Nhánh từ khoá độc lập (1,05s) |
 | **E3** | `e3_hybrid.yaml` | Theo Điều/Khoản + prefix | BM25 + Dense (RRF) | — | — | — | — | — | Truy hồi lai |
 | **E4** | `e4_rerank.yaml` | Theo Điều/Khoản + prefix | BM25 + Dense (RRF) | Cross-Encoder | — | — | — | — | Rerank top-50 → top-5 |
 | **E5** | `e5_doc_boost.yaml` | Theo Điều/Khoản + prefix | Hybrid + Boost số hiệu VB | Cross-Encoder | — | — | — | — | Ưu tiên số hiệu khớp câu hỏi |

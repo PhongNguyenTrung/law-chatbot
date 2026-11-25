@@ -201,12 +201,16 @@ def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
     chk = cfg["chunking"]
     ret = cfg["retrieval"]
     emb_slug = ret["embedding_model"].replace("/", "__")
-    strip_nl = int(chk.get("strip_newlines", True))
-    lc = int(chk.get("lowercase", True))
     metric = ret.get("metric", "l2")
     norm_emb = int(ret.get("normalize_embeddings", False))
-    name = (
-        f"faiss_{chk['method']}v{CHUNKER_VERSION}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}"
-        f"_lc{lc}_sn{strip_nl}_{metric}_ne{norm_emb}_{emb_slug}"
-    )
+    method = chk["method"]
+    if method == "legal_structure":
+        from lawrag.chunking.legal_structure import LEGAL_CHUNKER_VERSION
+
+        chunk_tag = f"legalv{LEGAL_CHUNKER_VERSION}_w{chk.get('max_words', 320)}_o{chk.get('overlap_words', 40)}_p{int(chk.get('add_prefix', True))}"
+    else:
+        strip_nl = int(chk.get("strip_newlines", True))
+        lc = int(chk.get("lowercase", True))
+        chunk_tag = f"{method}v{CHUNKER_VERSION}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}_lc{lc}_sn{strip_nl}"
+    name = f"faiss_{chunk_tag}_{metric}_ne{norm_emb}_{emb_slug}"
     return adir / name

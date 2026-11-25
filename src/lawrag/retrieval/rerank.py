@@ -1,0 +1,52 @@
+"""Cross-Encoder Reranker (ADR-0002).
+
+Scores `(query, chunk.text)` pairs jointly using a HuggingFace / SentenceTransformers CrossEncoder
+(e.g. `BAAI/bge-reranker-v2-m3`, `AITeamVN/Vietnamese_Reranker`, `itdainb/PhoRanker`) to rerank
+top-50 candidates from Hybrid RRF down to top-k.
+"""
+
+from __future__ import annotations
+
+from lawrag.chunking.fixed_size import Chunk
+
+
+class CrossEncoderReranker:
+    """Lazy-loaded Cross-Encoder reranker with fp16/bf16 support on GPU."""
+
+    def __init__(
+        self,
+        model_name: str = "BAAI/bge-reranker-v2-m3",
+        device: str | None = None,
+        batch_size: int = 32,
+        max_length: int = 512,
+    ):
+        self.model_name = model_name
+        self.device = device
+        self.batch_size = batch_size
+        self.max_length = max_length
+        self._model = None
+
+    def _load(self):
+        if self._model is None:
+            import torch
+            from sentence_transformers import CrossEncoder
+
+            automodel_args = {}
+            if torch.cuda.is_available() and (self.device is None or self.device.startswith("cuda")):
+                automodel_args["torch_dtype"] = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            self._model = CrossEncoder(
+                self.model_name,
+                device=self.device,
+                max_length=self.max_length,
+                automodel_args=automodel_args or None,
+            )
+        return self._model
+
+    def rerank(self, query: str, chunks: list[Chunk], top_k: int = 5) -> list[tuple[Chunk, float]]:
+        if not chunks:
+            return []
+        model = self._load()
+        pairs = [(query, c.text) for c in chunks]
+        scores = model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
+        scored = sorted(zip(chunks, [float(s) for s in scores]), key=lambda x: (-x[1], x[0].chunk_id))
+        return scored[:top_k]

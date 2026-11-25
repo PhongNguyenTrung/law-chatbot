@@ -1,0 +1,19 @@
+# E2a: Structural legal chunking + bkai-foundation-models/vietnamese-bi-encoder
+experiment_id: E2a_bkai_biencoder
+seed: 42
+
+chunking:
+  method: legal_structure
+  max_words: 320
+  overlap_words: 40
+  add_prefix: true
+
+retrieval:
+  method: dense
+  embedding_model: bkai-foundation-models/vietnamese-bi-encoder
+  metric: ip
+  normalize_embeddings: true
+  top_k: 5
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert
