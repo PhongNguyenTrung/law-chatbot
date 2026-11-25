@@ -1,5 +1,7 @@
-# E6: Upgrade generator from Qwen1.5-1.8B (base) to Qwen2.5-3B-Instruct (< 4B) + chat template + greedy clean output
-# Keeps Baseline prompt_style ("baseline"), max_new_tokens=256, and raw context concatenation to isolate ONLY the Instruct LLM upgrade.
+# E6: Upgrade generator from Qwen1.5-1.8B (base) to Qwen2.5-3B-Instruct (< 4B). This step is a bundle of the
+# generator settings: model, chat template, new-tokens-only output, greedy decoding, repetition_penalty 1.05, bf16/fp16.
+# Keeps Baseline prompt_style ("baseline"), max_new_tokens=256, and raw context concatenation, so E7-E9 change one factor each.
+# E5 has no generation block (retrieval only); repetition_penalty is shared by E6-E9 and is not ablated separately.
 experiment_id: E6_instruct_llm
 seed: 42
 
