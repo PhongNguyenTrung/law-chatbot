@@ -1,4 +1,4 @@
-"""Corpus-derived law title -> document number lookup for E5 metadata boosting.
+"""Corpus-derived law title -> document number lookup & query citation hints for E5 metadata boosting.
 
 System-boundary safe (AGENTS.md Rule 2): builds the lookup table AUTOMATICALLY from the
 legal corpus `export_1/` headers only (never imports `lawrag.data.res` or `lawrag.data.labels`).
@@ -12,7 +12,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-from lawrag.data.corpus import extract_doc_numbers, read_corpus_doc
+from lawrag.data.corpus import YEAR_IN_ID_RE, extract_doc_numbers, read_corpus_doc
 
 _LAW_HEAD_RE = re.compile(r"^[ \t]*(BỘ\s+LUẬT|LUẬT)(?:[ \t]+([^\n]+))?[ \t]*$", re.MULTILINE)
 
@@ -22,16 +22,15 @@ def _norm_title(s: str) -> str:
 
 
 @lru_cache(maxsize=4)
-def build_corpus_law_title_map(corpus_dir: str) -> dict[str, str]:
-    """Scan `export_1/` headers to map `'bộ luật lao động 2019'` -> `'45/2019/QH14'` automatically."""
+def build_corpus_law_title_entries(corpus_dir: str) -> tuple[tuple[str, str, int], ...]:
+    """Scan `export_1/` headers to extract `(title_with_year, doc_id, issue_year)` tuples automatically."""
     cdir = Path(corpus_dir)
     if not cdir.exists():
-        return {}
-    mapping: dict[str, str] = {}
+        return ()
+    mapping: dict[str, tuple[str, int]] = {}
     for fname in sorted(os.listdir(cdir)):
         if not fname.endswith(".txt"):
             continue
-        # Only National Assembly laws ("QH") or consolidations ("VBHN-VPQH") carry law titles.
         if "QH" not in fname.upper():
             continue
         fpath = cdir / fname
@@ -65,23 +64,58 @@ def build_corpus_law_title_map(corpus_dir: str) -> dict[str, str]:
         if not name_lines:
             continue
         title = _norm_title(f"{kind} {' '.join(name_lines)}")
-        # Prefer direct QH law numbers over VBHN consolidations when both share a title+year.
-        key = f"{title} {meta.year}"
-        if key not in mapping or ("VBHN" in mapping[key] and "QH" in meta.doc_id and "VBHN" not in meta.doc_id):
-            mapping[key] = meta.doc_id
-        key_nam = f"{title} năm {meta.year}"
-        if key_nam not in mapping or ("VBHN" in mapping[key_nam] and "QH" in meta.doc_id and "VBHN" not in meta.doc_id):
-            mapping[key_nam] = meta.doc_id
-    return mapping
+        for key in (f"{title} {meta.year}", f"{title} năm {meta.year}"):
+            # Prefer direct QH law numbers over VBHN consolidations when both share a title+year.
+            if key not in mapping or ("VBHN" in mapping[key][0] and "QH" in meta.doc_id and "VBHN" not in meta.doc_id):
+                mapping[key] = (meta.doc_id, int(meta.year))
+    # Sort longest title first so longer specific titles match before shorter substrings.
+    return tuple((k, v[0], v[1]) for k, v in sorted(mapping.items(), key=lambda kv: (-len(kv[0]), kv[0])))
+
+
+def build_corpus_law_title_map(corpus_dir: str) -> dict[str, str]:
+    """Map `'bộ luật lao động 2019'` -> `'45/2019/QH14'` (backwards-compatible dict view)."""
+    return {k: doc_id for k, doc_id, _yr in build_corpus_law_title_entries(corpus_dir)}
+
+
+def _explicit_year_for_id(doc_id: str, query: str) -> int | None:
+    """Return the explicit year attached to `doc_id` in `query`, if any."""
+    m_in = YEAR_IN_ID_RE.search(doc_id)
+    if m_in:
+        return int(m_in.group(1))
+    s = unicodedata.normalize("NFC", query)
+    pat = re.compile(rf"(?<![\w/]){re.escape(doc_id)}(?!\w|-\w)", re.IGNORECASE)
+    for m in pat.finditer(s):
+        tail = s[m.end() : m.end() + 40]
+        y = re.match(
+            r"\s*(?:/|năm\s+|ngày\s+\d{1,2}(?:\s+tháng\s+|/)\d{1,2}(?:\s+năm\s+|/))((?:19|20)\d\d)\b",
+            tail,
+            flags=re.IGNORECASE,
+        )
+        if y:
+            return int(y.group(1))
+    return None
+
+
+def extract_query_doc_hints(query: str, corpus_dir: str | Path | None = None) -> dict[str, int | None]:
+    """Extract `{doc_id: required_year_or_None}` mentioned in a user query.
+
+    Uses generic document-number patterns + corpus-derived National Assembly law titles,
+    checking word boundaries and preserving any explicit issue year so year-less IDs like
+    `145/QĐ-TTG` or `14/VBHN-VPQH` never boost a different year's file.
+    """
+    hints: dict[str, int | None] = {}
+    for did in extract_doc_numbers(query):
+        hints[did] = _explicit_year_for_id(did, query)
+
+    if corpus_dir is not None:
+        entries = build_corpus_law_title_entries(str(Path(corpus_dir).resolve()))
+        q_low = _norm_title(query)
+        for title_key, doc_id, yr in entries:
+            if re.search(rf"(?<!\w){re.escape(title_key)}(?!\w)", q_low):
+                hints.setdefault(doc_id, yr)
+    return hints
 
 
 def extract_query_doc_ids(query: str, corpus_dir: str | Path | None = None) -> set[str]:
-    """Extract canonical document numbers mentioned in a user query (numbers + corpus-derived law titles)."""
-    found = set(extract_doc_numbers(query))
-    if corpus_dir is not None:
-        title_map = build_corpus_law_title_map(str(Path(corpus_dir).resolve()))
-        q_low = _norm_title(query)
-        for title_key, doc_id in title_map.items():
-            if title_key in q_low:
-                found.add(doc_id)
-    return found
+    """Convenience wrapper returning the set of canonical `doc_id`s mentioned in `query`."""
+    return set(extract_query_doc_hints(query, corpus_dir=corpus_dir).keys())

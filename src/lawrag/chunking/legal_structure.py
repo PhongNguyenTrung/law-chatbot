@@ -3,8 +3,8 @@
 Preserves the natural Vietnamese statutory hierarchy (Chương / Điều / Khoản) and attaches a
 contextual header prefix `[Văn bản: <doc_id> | <title> | <section>]` to every chunk so that:
 1. Hard-wrapped lines (96.79% of corpus files) are joined cleanly without destroying section boundaries.
-2. Each chunk stays within the Bi-Encoder token window (default max_words=220, ~300-380 subwords)
-   instead of losing >60% of its tail to silent truncation.
+2. Each chunk stays within the 256-token PhoBERT Bi-Encoder window (default max_words=200,
+   overlap_words=25) instead of losing >50% of its tail to silent truncation.
 3. Every chunk carries its canonical document number (`doc_id`) and title in its own text.
 
 System-boundary safe: uses ONLY `lawrag.data.corpus` (never touches RES or `lawrag.data.labels`).
@@ -21,9 +21,22 @@ from typing import Iterable
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.data.corpus import VI_LOWER, VI_UPPER, read_corpus_doc
 
-LEGAL_CHUNKER_VERSION = 1
+# v2: max_words=200 (fits 256-token PhoBERT window), lead repeated only on real headings,
+# mid-sentence ProperNoun wraps joined, NFC-deterministic file ordering.
+LEGAL_CHUNKER_VERSION = 2
 
-_HARD_WRAP_RE = re.compile(rf"([{VI_LOWER},;])\n([ \t]*[{VI_LOWER}])")
+# Unwrap mid-sentence hard line breaks: a lowercase letter (or comma/semicolon) followed by a newline
+# and either a lowercase continuation OR a non-heading capitalized word (e.g. "hệ thống\nOnline Banking").
+_STRUCTURAL_LINE_START = (
+    r"(?:Phần|PHẦN|Chương|CHƯƠNG|Mục|MỤC|Điều|ĐIỀU)\s+[IVXLCDM\d]+"
+    r"|(?:Căn\s+cứ|Xét\s+đề\s+nghị|Theo\s+đề\s+nghị|Nơi\s+nhận)\b"
+    r"|[IVXLCDM]+\.\s"
+    r"|\d+\.\s"
+    r"|[a-zđ]\)\s"
+)
+_HARD_WRAP_RE = re.compile(
+    rf"([{VI_LOWER},;])\n[ \t]*(?!(?:{_STRUCTURAL_LINE_START}))([{VI_LOWER}{VI_UPPER}])"
+)
 _MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
 
 _CHUONG_HEADING_RE = re.compile(r"^[ \t]*((?:Chương|CHƯƠNG)[ \t]+[IVXLCDM\d]+[^\n]*)", re.MULTILINE)
@@ -99,21 +112,33 @@ def _split_long_block_by_words(text: str, max_words: int, overlap_words: int) ->
     return out
 
 
-def _split_article_by_clauses(article_text: str, max_words: int, overlap_words: int) -> list[str]:
-    """Split a long Article into Clause-grouped chunks while keeping the Article lead line."""
-    words = article_text.split()
+def _split_section_block(
+    section_text: str,
+    max_words: int,
+    overlap_words: int,
+    repeat_heading_lead: bool = True,
+) -> list[str]:
+    """Split a long section into Clause-grouped chunks, repeating `lines[0]` ONLY when `repeat_heading_lead` is True."""
+    words = section_text.split()
     if len(words) <= max_words:
-        return [article_text.strip()] if article_text.strip() else []
+        return [section_text.strip()] if section_text.strip() else []
 
-    lines = article_text.splitlines()
-    lead = lines[0].strip() if lines else ""
-    body = "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
-    if not body:
-        return _split_long_block_by_words(article_text, max_words, overlap_words)
+    if repeat_heading_lead:
+        lines = section_text.splitlines()
+        lead = lines[0].strip() if lines else ""
+        body = "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
+        if not body:
+            return _split_long_block_by_words(section_text, max_words, overlap_words)
+    else:
+        lead = ""
+        body = section_text.strip()
+
+    lead_words = len(lead.split()) if lead else 0
+    budget = max(40, max_words - lead_words)
 
     starts = [m.start() for m in _KHOAN_START_RE.finditer(body)]
     if len(starts) < 2:
-        pieces = _split_long_block_by_words(body, max(40, max_words - len(lead.split())), overlap_words)
+        pieces = _split_long_block_by_words(body, budget, overlap_words)
         return [f"{lead}\n{p}".strip() if lead else p for p in pieces]
 
     clauses: list[str] = []
@@ -126,8 +151,6 @@ def _split_article_by_clauses(article_text: str, max_words: int, overlap_words: 
         if part:
             clauses.append(part)
 
-    lead_words = len(lead.split())
-    budget = max(40, max_words - lead_words)
     chunks: list[str] = []
     buf: list[str] = []
     buf_words = 0
@@ -165,8 +188,8 @@ def _format_prefix(doc_id: str, title: str, section: str) -> str:
 def split_legal_document(
     raw_text: str,
     doc_id: str,
-    max_words: int = 320,
-    overlap_words: int = 40,
+    max_words: int = 200,
+    overlap_words: int = 25,
     add_prefix: bool = True,
 ) -> list[tuple[str, str]]:
     """Split one legal document into `(section_label, chunk_text)` pairs."""
@@ -188,11 +211,12 @@ def split_legal_document(
                 break
         return ch
 
-    raw_sections: list[tuple[str, str]] = []
+    # (section_label, block_text, has_heading_lead)
+    raw_sections: list[tuple[str, str, bool]] = []
     if markers:
         preamble = cleaned[: markers[0].start()].strip()
         if preamble and len(preamble.split()) >= 15:
-            raw_sections.append(("Phần mở đầu", preamble))
+            raw_sections.append(("Phần mở đầu", preamble, False))
         for i, m in enumerate(markers):
             start = m.start()
             end = markers[i + 1].start() if i + 1 < len(markers) else len(cleaned)
@@ -202,16 +226,21 @@ def split_legal_document(
             sec_label = short_sec.group(0) if short_sec else heading[:60]
             ch = _chapter_before(start)
             full_sec = f"{ch} - {sec_label}" if ch and len(ch) <= 50 else sec_label
-            raw_sections.append((full_sec, block))
+            raw_sections.append((full_sec, block, True))
     else:
-        raw_sections.append(("", cleaned))
+        raw_sections.append(("", cleaned, False))
 
     results: list[tuple[str, str]] = []
-    for sec_label, block in raw_sections:
+    for sec_label, block, has_lead in raw_sections:
         prefix = _format_prefix(doc_id, title, sec_label) if add_prefix else ""
         prefix_words = len(prefix.split()) if prefix else 0
-        body_budget = max(60, max_words - prefix_words)
-        pieces = _split_article_by_clauses(block, max_words=body_budget, overlap_words=overlap_words)
+        body_budget = max(50, max_words - prefix_words)
+        pieces = _split_section_block(
+            block,
+            max_words=body_budget,
+            overlap_words=overlap_words,
+            repeat_heading_lead=has_lead,
+        )
         for p in pieces:
             text = f"{prefix}\n{p}" if prefix else p
             results.append((sec_label, text.strip()))
@@ -220,17 +249,20 @@ def split_legal_document(
 
 def build_legal_chunks(
     corpus_dir: str | Path,
-    max_words: int = 320,
-    overlap_words: int = 40,
+    max_words: int = 200,
+    overlap_words: int = 25,
     add_prefix: bool = True,
     only_filenames: Iterable[str] | None = None,
 ) -> list[Chunk]:
     """Load `.txt` files from `corpus_dir` and split them by Vietnamese statutory structure."""
     cdir = Path(corpus_dir)
     if only_filenames is not None:
-        files = sorted(only_filenames)
+        files = sorted(only_filenames, key=lambda f: (unicodedata.normalize("NFC", f), f))
     else:
-        files = sorted(f for f in os.listdir(cdir) if f.endswith(".txt"))
+        files = sorted(
+            (f for f in os.listdir(cdir) if f.endswith(".txt")),
+            key=lambda f: (unicodedata.normalize("NFC", f), f),
+        )
 
     chunks: list[Chunk] = []
     cid = 0

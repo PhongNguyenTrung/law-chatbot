@@ -2,12 +2,13 @@
 
 Usage:
     python scripts/build_index.py --config configs/e1_legal_chunk.yaml [--batch-size 256]
-    python scripts/build_index.py --config configs/e3_bm25_only.yaml
+    python scripts/build_index.py --config configs/e3a_bm25_only.yaml
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 
 from lawrag.config import get_paths
 from lawrag.eval.runner import load_experiment_config
@@ -51,7 +52,8 @@ def main() -> None:
             idx = DenseFaissIndex(
                 embedding_model=ret["embedding_model"],
                 metric=ret.get("metric", "l2"),
-                normalize_embeddings=ret.get("normalize_embeddings", False),
+                normalize_embeddings=bool(ret.get("normalize_embeddings", False)),
+                word_segment=bool(ret.get("word_segment_dense", False)),
             )
             idx.build(chunks, index_dir=out_dir, batch_size=args.batch_size, shard_size=args.shard_size)
             print(f"Saved FAISS index to {out_dir}")
@@ -60,8 +62,6 @@ def main() -> None:
         bdir = bm25_dir_for_config(cfg, paths.artifacts)
         skip_bm25 = False
         if (bdir / "bm25_meta.json").exists() and (bdir / "chunks.jsonl").exists():
-            import json
-
             old_fp = json.loads((bdir / "bm25_meta.json").read_text(encoding="utf-8")).get("chunks_fingerprint")
             if old_fp == fp:
                 print(f"BM25 index already exists at {bdir} and matches these chunks")

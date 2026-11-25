@@ -1,18 +1,18 @@
-# E1: Structural legal chunking (Chương/Điều/Khoản + contextual prefix) with Baseline embedding
+# E1: Structural legal chunking (Chương/Điều/Khoản + contextual prefix), keeping E0's exact embedding & L2 metric
 experiment_id: E1_legal_chunk
 seed: 42
 
 chunking:
   method: legal_structure
-  max_words: 320
-  overlap_words: 40
+  max_words: 200
+  overlap_words: 25
   add_prefix: true
 
 retrieval:
   method: dense
   embedding_model: keepitreal/vietnamese-sbert
-  metric: ip
-  normalize_embeddings: true
+  metric: l2
+  normalize_embeddings: false
   top_k: 5
 
 evaluation:

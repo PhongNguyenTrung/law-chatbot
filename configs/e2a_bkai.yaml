@@ -1,11 +1,11 @@
-# E2a: Structural legal chunking + bkai-foundation-models/vietnamese-bi-encoder
+# E2a: Structural legal chunking + bkai-foundation-models/vietnamese-bi-encoder (PhoBERT-v2 -> pyvi word segmentation + Cosine/IP)
 experiment_id: E2a_bkai_biencoder
 seed: 42
 
 chunking:
   method: legal_structure
-  max_words: 320
-  overlap_words: 40
+  max_words: 200
+  overlap_words: 25
   add_prefix: true
 
 retrieval:
@@ -13,6 +13,7 @@ retrieval:
   embedding_model: bkai-foundation-models/vietnamese-bi-encoder
   metric: ip
   normalize_embeddings: true
+  word_segment_dense: true
   top_k: 5
 
 evaluation:

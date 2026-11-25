@@ -1,11 +1,11 @@
-# E2b: Structural legal chunking + BAAI/bge-m3 (multilingual 8192-token bi-encoder)
+# E2b: Structural legal chunking + BAAI/bge-m3 (multilingual XLM-R SentencePiece -> no pyvi underscores + Cosine/IP)
 experiment_id: E2b_bgem3
 seed: 42
 
 chunking:
   method: legal_structure
-  max_words: 320
-  overlap_words: 40
+  max_words: 200
+  overlap_words: 25
   add_prefix: true
 
 retrieval:
@@ -13,6 +13,7 @@ retrieval:
   embedding_model: BAAI/bge-m3
   metric: ip
   normalize_embeddings: true
+  word_segment_dense: false
   top_k: 5
 
 evaluation:

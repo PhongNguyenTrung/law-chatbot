@@ -5,7 +5,8 @@ NumPy-free Okapi BM25 inverted index so unit tests and local CPU runs work seaml
 optional extras installed.
 
 Tokenization preserves Vietnamese compound words via `pyvi.ViTokenizer` (when available) AND keeps
-statutory document numbers like `14/2022/tt-nhnn` or `6150/tb-blđtbxh` intact as single tokens.
+all slash-delimited statutory document numbers (`14/2022/tt-nhnn`, `6150/tb-blđtbxh`, `45/2019/qh14`)
+and dates (`30/4`, `01/01/2025`) intact even when `pyvi` splits around `/`.
 System-boundary safe: uses ONLY `lawrag.data.corpus` (never touches RES or `lawrag.data.labels`).
 """
 
@@ -13,9 +14,12 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import unicodedata
+import warnings
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from lawrag.chunking.fixed_size import Chunk
@@ -23,9 +27,21 @@ from lawrag.config import get_paths
 from lawrag.data.corpus import extract_doc_numbers
 from lawrag.index.dense_faiss import chunks_fingerprint
 
-# Match Vietnamese words (including pyvi underscores) and statutory IDs with `/` or `-`.
-_TOKEN_RE = re.compile(r"[0-9a-zàáảãạăằắẳẵặâầấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/_-]+", re.IGNORECASE)
+# Bump whenever tokenization rules change so `bm25_dir_for_config` never reuses a stale index.
+BM25_VERSION = 2
+
+_TOKEN_RE = re.compile(
+    r"[0-9a-zàáảãạăằắẳẵặâầấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/_-]+",
+    re.IGNORECASE,
+)
 _PURE_PUNCT_RE = re.compile(r"^[/_\-]+$")
+# Preserve any slash-delimited code or date (e.g. "14/2022/tt-nhnn", "6150/tb-blđtbxh", "30/4")
+# that `pyvi.ViTokenizer` would otherwise split around `/`.
+_SLASH_CODE_RE = re.compile(
+    r"(?<![\w/])(\d+[0-9a-zàáảãạăằắẳẵặâầấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/_-]*"
+    r"/[0-9a-zàáảãạăằắẳẵặâầấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/_-]+)(?![\w/])",
+    re.IGNORECASE,
+)
 
 _PYVI_TOKENIZE = None
 
@@ -34,7 +50,9 @@ def _get_pyvi():
     global _PYVI_TOKENIZE
     if _PYVI_TOKENIZE is None:
         try:
-            from pyvi import ViTokenizer
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", category=SyntaxWarning)
+                from pyvi import ViTokenizer
 
             _PYVI_TOKENIZE = ViTokenizer.tokenize
         except ImportError:
@@ -42,20 +60,63 @@ def _get_pyvi():
     return _PYVI_TOKENIZE if _PYVI_TOKENIZE else None
 
 
-def tokenize_vi_legal(text: str, use_pyvi: bool = True) -> list[str]:
-    """Tokenize Vietnamese legal text while keeping document numbers (`14/2022/tt-nhnn`) intact."""
+def word_segment_vi(text: str) -> str:
+    """Apply `pyvi.ViTokenizer.tokenize` if installed, else return NFC text unchanged."""
     s = unicodedata.normalize("NFC", str(text))
-    # Extract canonical document numbers before word segmentation so pyvi never splits them.
-    doc_nums = [d.lower() for d in extract_doc_numbers(s)]
+    seg = _get_pyvi()
+    return seg(s) if seg is not None else s
+
+
+def _word_segment_chunk_batch(texts: list[str]) -> list[str]:
+    return [word_segment_vi(t) for t in texts]
+
+
+def word_segment_vi_batch(texts: list[str]) -> list[str]:
+    """Word-segment a list of texts, using multiprocessing when `texts` is a large corpus shard."""
+    if _get_pyvi() is None or len(texts) < 2000:
+        return [word_segment_vi(t) for t in texts]
+    n_workers = min(os.cpu_count() or 2, 8)
+    if n_workers <= 1:
+        return [word_segment_vi(t) for t in texts]
+    batch_sz = max(500, (len(texts) + n_workers * 4 - 1) // (n_workers * 4))
+    batches = [texts[i : i + batch_sz] for i in range(0, len(texts), batch_sz)]
+    out: list[str] = []
+    with ProcessPoolExecutor(max_workers=n_workers) as pool:
+        for part in pool.map(_word_segment_chunk_batch, batches):
+            out.extend(part)
+    return out
+
+
+def tokenize_vi_legal(text: str, use_pyvi: bool = True) -> list[str]:
+    """Tokenize Vietnamese legal text while keeping document numbers & slash codes intact."""
+    s = unicodedata.normalize("NFC", str(text))
+    # Extract canonical document numbers + raw slash codes BEFORE `pyvi` splits around `/`.
+    preserved: list[str] = []
+    for code in _SLASH_CODE_RE.findall(s):
+        low = code.strip("/_-").lower()
+        if "/" in low and low not in preserved:
+            preserved.append(low)
+    for doc_num in extract_doc_numbers(s):
+        low = doc_num.lower()
+        if low not in preserved:
+            preserved.append(low)
+
     if use_pyvi:
         seg = _get_pyvi()
         if seg is not None:
             s = seg(s)
+
     tokens = [t for t in _TOKEN_RE.findall(s.lower()) if not _PURE_PUNCT_RE.match(t)]
-    # Append extracted canonical doc numbers so both raw and canonical forms match cleanly.
-    if doc_nums:
-        tokens.extend(doc_nums)
+    existing = set(tokens)
+    for code in preserved:
+        if code not in existing:
+            tokens.append(code)
+            existing.add(code)
     return tokens
+
+
+def _tokenize_batch_pyvi(texts: list[str]) -> list[list[str]]:
+    return [tokenize_vi_legal(t, use_pyvi=True) for t in texts]
 
 
 class BM25Index:
@@ -68,20 +129,32 @@ class BM25Index:
         self.chunks: list[Chunk] = []
         self.chunks_fingerprint: str = ""
         self._backend: str = "none"
-        # bm25s backend
         self._bm25s_retriever = None
-        # pure-Python Okapi BM25 fallback
         self._postings: dict[str, list[tuple[int, int]]] = {}
         self._idf: dict[str, float] = {}
         self._doc_lens: list[int] = []
         self._avgdl: float = 0.0
+
+    def _tokenize_corpus(self, texts: list[str]) -> list[list[str]]:
+        if not self.use_pyvi or _get_pyvi() is None or len(texts) < 4000:
+            return [tokenize_vi_legal(t, use_pyvi=self.use_pyvi) for t in texts]
+        n_workers = min(os.cpu_count() or 2, 8)
+        if n_workers <= 1:
+            return [tokenize_vi_legal(t, use_pyvi=True) for t in texts]
+        batch_sz = max(500, (len(texts) + n_workers * 4 - 1) // (n_workers * 4))
+        batches = [texts[i : i + batch_sz] for i in range(0, len(texts), batch_sz)]
+        out: list[list[str]] = []
+        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+            for part in pool.map(_tokenize_batch_pyvi, batches):
+                out.extend(part)
+        return out
 
     def build(self, chunks: list[Chunk], index_dir: str | Path | None = None) -> "BM25Index":
         if not chunks:
             raise ValueError("Cannot build BM25Index from empty chunk list.")
         self.chunks = list(chunks)
         self.chunks_fingerprint = chunks_fingerprint(self.chunks)
-        tokenized = [tokenize_vi_legal(c.text, use_pyvi=self.use_pyvi) for c in self.chunks]
+        tokenized = self._tokenize_corpus([c.text for c in self.chunks])
 
         try:
             import bm25s
@@ -131,7 +204,6 @@ class BM25Index:
                     out.append((self.chunks[int(idx)], sc))
             return out
 
-        # Pure-Python Okapi BM25 scoring over inverted postings
         scores_map: dict[int, float] = defaultdict(float)
         avgdl = self._avgdl or 1.0
         for tok in q_tokens:
@@ -151,6 +223,7 @@ class BM25Index:
         out = Path(index_dir)
         out.mkdir(parents=True, exist_ok=True)
         meta = {
+            "bm25_version": BM25_VERSION,
             "backend": self._backend,
             "k1": self.k1,
             "b": self.b,
@@ -184,6 +257,8 @@ class BM25Index:
             for line in f:
                 if line.strip():
                     chunks.append(Chunk(**json.loads(line)))
+        if len(chunks) != meta.get("n_chunks", len(chunks)):
+            raise RuntimeError(f"{p}: chunks.jsonl has {len(chunks)} rows but bm25_meta.json expects {meta.get('n_chunks')}")
         obj.chunks = chunks
         obj.chunks_fingerprint = meta.get("chunks_fingerprint") or chunks_fingerprint(chunks)
         backend = meta.get("backend", "python")
@@ -206,7 +281,7 @@ class BM25Index:
 
 
 def bm25_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
-    """Deterministic artifact folder name for the BM25 index matching a chunking config."""
+    """Deterministic artifact folder name for the BM25 index matching a chunking & BM25 config."""
     adir = artifacts_dir or get_paths().ensure().artifacts
     chk = cfg["chunking"]
     ret = cfg["retrieval"]
@@ -214,10 +289,15 @@ def bm25_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
     if method == "legal_structure":
         from lawrag.chunking.legal_structure import LEGAL_CHUNKER_VERSION
 
-        tag = f"legalv{LEGAL_CHUNKER_VERSION}_w{chk.get('max_words', 320)}_o{chk.get('overlap_words', 40)}_p{int(chk.get('add_prefix', True))}"
+        tag = f"legalv{LEGAL_CHUNKER_VERSION}_w{chk.get('max_words', 200)}_o{chk.get('overlap_words', 25)}_p{int(chk.get('add_prefix', True))}"
     else:
         from lawrag.chunking.fixed_size import CHUNKER_VERSION
 
-        tag = f"{method}v{CHUNKER_VERSION}_{chk.get('chunk_size', 2000)}_{chk.get('chunk_overlap', 50)}_lc{int(chk.get('lowercase', True))}"
+        tag = (
+            f"{method}v{CHUNKER_VERSION}_{chk.get('chunk_size', 2000)}_{chk.get('chunk_overlap', 50)}"
+            f"_lc{int(chk.get('lowercase', True))}_sn{int(chk.get('strip_newlines', True))}"
+        )
     pyvi_flag = int(ret.get("bm25_use_pyvi", True))
-    return adir / f"bm25_{tag}_pyvi{pyvi_flag}"
+    k1 = float(ret.get("bm25_k1", 1.5))
+    b = float(ret.get("bm25_b", 0.75))
+    return adir / f"bm25v{BM25_VERSION}_{tag}_k{k1:g}_b{b:g}_pyvi{pyvi_flag}"

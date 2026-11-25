@@ -10,7 +10,7 @@ from pathlib import Path
 from lawrag.chunking.fixed_size import CHUNKER_VERSION, Chunk, build_baseline_chunks
 from lawrag.chunking.legal_structure import LEGAL_CHUNKER_VERSION, build_legal_chunks
 from lawrag.config import get_paths
-from lawrag.index.bm25 import BM25Index, bm25_dir_for_config
+from lawrag.index.bm25 import BM25_VERSION, BM25Index, bm25_dir_for_config
 from lawrag.index.dense_faiss import DenseFaissIndex, index_dir_for_config
 from lawrag.retrieval.hybrid import HybridRetriever
 from lawrag.retrieval.rerank import CrossEncoderReranker
@@ -29,8 +29,8 @@ def build_chunks_for_config(cfg: dict, corpus_dir: str | Path) -> list[Chunk]:
     if method == "legal_structure":
         return build_legal_chunks(
             corpus_dir,
-            max_words=int(chk.get("max_words", 320)),
-            overlap_words=int(chk.get("overlap_words", 40)),
+            max_words=int(chk.get("max_words", 200)),
+            overlap_words=int(chk.get("overlap_words", 25)),
             add_prefix=bool(chk.get("add_prefix", True)),
         )
     return build_baseline_chunks(
@@ -42,7 +42,9 @@ def build_chunks_for_config(cfg: dict, corpus_dir: str | Path) -> list[Chunk]:
     )
 
 
-def load_retriever_for_config(cfg: dict, artifacts_dir: Path | None = None, corpus_dir: Path | None = None) -> tuple[HybridRetriever, dict]:
+def load_retriever_for_config(
+    cfg: dict, artifacts_dir: Path | None = None, corpus_dir: Path | None = None
+) -> tuple[HybridRetriever, dict]:
     """Load the Dense and/or BM25 indexes + optional Cross-Encoder reranker declared in `cfg`."""
     paths = get_paths()
     adir = artifacts_dir or paths.artifacts
@@ -75,6 +77,7 @@ def load_retriever_for_config(cfg: dict, artifacts_dir: Path | None = None, corp
             )
         bm25_idx = BM25Index.load(bdir)
         provenance["bm25_dir"] = bdir.name
+        provenance["bm25_version"] = BM25_VERSION
         provenance.setdefault("n_chunks", len(bm25_idx.chunks))
         provenance.setdefault("chunks_fingerprint", bm25_idx.chunks_fingerprint)
         if dense_idx is not None and dense_idx.chunks_fingerprint != bm25_idx.chunks_fingerprint:
@@ -109,6 +112,7 @@ def load_retriever_for_config(cfg: dict, artifacts_dir: Path | None = None, corp
         rrf_k=int(ret.get("rrf_k", 60)),
         candidate_k=int(ret.get("candidate_k", 50)),
         doc_boost=float(ret.get("doc_boost", 0.0)),
+        rerank_doc_boost=float(ret.get("rerank_doc_boost", 1.5)),
         corpus_dir=cdir,
         lowercase_query=bool(ret.get("lowercase_query", False)),
     )

@@ -40,11 +40,13 @@ class DenseFaissIndex:
         embedding_model: str = "keepitreal/vietnamese-sbert",
         metric: str = "l2",
         normalize_embeddings: bool = False,
+        word_segment: bool = False,
         device: str | None = None,
     ):
         self.embedding_model = embedding_model
         self.metric = metric  # "l2" matches LangChain FAISS default; "ip" for cosine with normalized vectors
         self.normalize_embeddings = normalize_embeddings
+        self.word_segment = word_segment  # True for PhoBERT bi-encoders like bkai-foundation-models/vietnamese-bi-encoder
         self.device = device
         self._encoder = None
         self.index = None
@@ -58,10 +60,18 @@ class DenseFaissIndex:
             self._encoder = SentenceTransformer(self.embedding_model, device=self.device)
         return self._encoder
 
+    def _prepare_texts(self, texts: list[str]) -> list[str]:
+        if not self.word_segment:
+            return texts
+        from lawrag.index.bm25 import word_segment_vi_batch
+
+        return word_segment_vi_batch(texts)
+
     def encode_texts(self, texts: list[str], batch_size: int = 256, show_progress: bool = True) -> np.ndarray:
         encoder = self._get_encoder()
+        prepared = self._prepare_texts(texts)
         vecs = encoder.encode(
-            texts,
+            prepared,
             batch_size=batch_size,
             show_progress_bar=show_progress,
             convert_to_numpy=True,
@@ -95,7 +105,10 @@ class DenseFaissIndex:
             end = min(start + shard_size, n)
             shard_file = shard_dir / f"emb_{start:07d}_{end:07d}.npy" if shard_dir else None
             # A shard is reused only if it was encoded from exactly these chunks (and this encoder setup).
-            shard_fp = chunks_fingerprint(self.chunks[start:end]) + f"|{self.embedding_model}|ne{int(self.normalize_embeddings)}"
+            shard_fp = (
+                chunks_fingerprint(self.chunks[start:end])
+                + f"|{self.embedding_model}|ne{int(self.normalize_embeddings)}|ws{int(self.word_segment)}"
+            )
             fp_file = shard_file.with_suffix(".fingerprint") if shard_file else None
             vecs = None
             if shard_file and shard_file.exists() and fp_file.exists() and fp_file.read_text().strip() == shard_fp:
@@ -155,8 +168,8 @@ class DenseFaissIndex:
             "embedding_model": self.embedding_model,
             "metric": self.metric,
             "normalize_embeddings": self.normalize_embeddings,
+            "word_segment": self.word_segment,
             "n_chunks": len(self.chunks),
-            "chunker_version": CHUNKER_VERSION,
             "chunks_fingerprint": self.chunks_fingerprint or chunks_fingerprint(self.chunks),
         }
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -175,6 +188,7 @@ class DenseFaissIndex:
             embedding_model=meta["embedding_model"],
             metric=meta.get("metric", "l2"),
             normalize_embeddings=meta.get("normalize_embeddings", False),
+            word_segment=meta.get("word_segment", False),
             device=device,
         )
         obj.index = faiss.read_index(str(p / "index.faiss"))
@@ -203,14 +217,16 @@ def index_dir_for_config(cfg: dict, artifacts_dir: Path | None = None) -> Path:
     emb_slug = ret["embedding_model"].replace("/", "__")
     metric = ret.get("metric", "l2")
     norm_emb = int(ret.get("normalize_embeddings", False))
+    ws = int(ret.get("word_segment_dense", False))
     method = chk["method"]
     if method == "legal_structure":
         from lawrag.chunking.legal_structure import LEGAL_CHUNKER_VERSION
 
-        chunk_tag = f"legalv{LEGAL_CHUNKER_VERSION}_w{chk.get('max_words', 320)}_o{chk.get('overlap_words', 40)}_p{int(chk.get('add_prefix', True))}"
+        chunk_tag = f"legalv{LEGAL_CHUNKER_VERSION}_w{chk.get('max_words', 200)}_o{chk.get('overlap_words', 25)}_p{int(chk.get('add_prefix', True))}"
     else:
         strip_nl = int(chk.get("strip_newlines", True))
         lc = int(chk.get("lowercase", True))
         chunk_tag = f"{method}v{CHUNKER_VERSION}_{chk.get('chunk_size', 0)}_{chk.get('chunk_overlap', 0)}_lc{lc}_sn{strip_nl}"
-    name = f"faiss_{chunk_tag}_{metric}_ne{norm_emb}_{emb_slug}"
+    ws_tag = f"_ws{ws}" if ws else ""
+    name = f"faiss_{chunk_tag}_{metric}_ne{norm_emb}{ws_tag}_{emb_slug}"
     return adir / name

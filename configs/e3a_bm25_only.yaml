@@ -1,11 +1,11 @@
-# E3a: Sparse BM25 only (Vietnamese legal tokenizer + structural chunks) — ablation baseline for lexical branch
+# E3a: Sparse BM25 only (Vietnamese pyvi tokenizer + preserved slash codes + structural chunks)
 experiment_id: E3a_bm25_only
 seed: 42
 
 chunking:
   method: legal_structure
-  max_words: 320
-  overlap_words: 40
+  max_words: 200
+  overlap_words: 25
   add_prefix: true
 
 retrieval:
