@@ -11,18 +11,39 @@ the versions in its pip log; `scripts/check_baseline_generation.py` prints it):
 - The model loads in float32 (no `torch_dtype`), and `return_full_text=True` returns
   `prompt + completion`, built as the pipeline does: the prompt string followed by the decoded new text.
 `configs/e0_baseline.yaml` sets these values; `return_new_tokens_only: true` (E0b) drops the prompt.
+
+For Phase 4 (E6-E9):
+- Enforces the hard assignment constraint `< 4_000_000_000` parameters at load time.
+- Supports `dtype="bf16_or_fp16"` so Colab L4/A100 uses `bfloat16`, Colab T4 uses `float16`, and CPU uses `float32`.
+- Supports `context_mode` (`"raw"` vs `"structured_reordered"`) and `repetition_penalty`.
 """
 
 from __future__ import annotations
 
 from lawrag.chunking.fixed_size import Chunk
+from lawrag.generation.context import prepare_context_chunks
 from lawrag.generation.prompts import format_baseline_prompt, format_legal_prompt
 
-_DTYPES = ("float32", "bfloat16", "float16", "auto")
+MAX_ALLOWED_LLM_PARAMS = 4_000_000_000
+_DTYPES = ("float32", "bfloat16", "float16", "auto", "bf16_or_fp16")
+_CONTEXT_MODES = ("raw", "structured_reordered")
+
+
+def resolve_torch_dtype(dtype_name: str, device: str):
+    """Resolve `dtype_name` to a `torch.dtype` or `'auto'`, adapting `bf16_or_fp16` to hardware."""
+    import torch
+
+    if dtype_name == "auto":
+        return "auto"
+    if dtype_name == "bf16_or_fp16":
+        if device.startswith("cuda") and torch.cuda.is_available():
+            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        return torch.float32
+    return getattr(torch, dtype_name)
 
 
 class HuggingFaceGenerator:
-    """Transformers generator for causal LMs under 4B parameters.
+    """Transformers generator for causal LMs strictly under 4B parameters.
 
     `prompt_style` chooses the prompt text ("baseline" or "legal"); `use_chat_template` chooses
     whether that text is wrapped with the tokenizer chat template. The two are independent.
@@ -38,12 +59,16 @@ class HuggingFaceGenerator:
         temperature: float = 1.0,
         top_k: int = 50,
         top_p: float = 1.0,
+        repetition_penalty: float = 1.0,
         prompt_style: str = "baseline",
+        context_mode: str = "raw",
         dtype: str = "float32",
         device: str | None = None,
     ):
         if prompt_style not in ("baseline", "legal"):
             raise ValueError(f"Unknown prompt_style {prompt_style!r}")
+        if context_mode not in _CONTEXT_MODES:
+            raise ValueError(f"Unknown context_mode {context_mode!r}; expected one of {_CONTEXT_MODES}")
         if dtype not in _DTYPES:
             raise ValueError(f"dtype must be one of {_DTYPES}, got {dtype!r}")
         if do_sample and temperature <= 0:
@@ -56,7 +81,9 @@ class HuggingFaceGenerator:
         self.temperature = temperature
         self.top_k = top_k
         self.top_p = top_p
+        self.repetition_penalty = repetition_penalty
         self.prompt_style = prompt_style
+        self.context_mode = context_mode
         self.dtype = dtype
         self.device = device
         self._tokenizer = None
@@ -73,9 +100,22 @@ class HuggingFaceGenerator:
             temperature=float(gen_cfg.get("temperature", 1.0)),
             top_k=int(gen_cfg.get("top_k", 50)),
             top_p=float(gen_cfg.get("top_p", 1.0)),
+            repetition_penalty=float(gen_cfg.get("repetition_penalty", 1.0)),
             prompt_style=gen_cfg.get("prompt_style", "baseline"),
+            context_mode=gen_cfg.get("context_mode", "raw"),
             dtype=gen_cfg.get("dtype", "float32"),
         )
+
+    @staticmethod
+    def check_param_budget(model, model_id: str = "") -> int:
+        """Verify that `model` has strictly fewer than 4,000,000,000 parameters (AGENTS.md Rule 2)."""
+        n_params = sum(int(p.numel()) for p in model.parameters())
+        if n_params >= MAX_ALLOWED_LLM_PARAMS:
+            raise ValueError(
+                f"Model {model_id!r} has {n_params:,} parameters (>= 4B limit: {MAX_ALLOWED_LLM_PARAMS:,}). "
+                "Assignment strictly requires an LLM under 4 billion parameters."
+            )
+        return n_params
 
     def _load(self) -> None:
         if self._model is not None:
@@ -87,14 +127,16 @@ class HuggingFaceGenerator:
         if self._tokenizer.pad_token_id is None:
             self._tokenizer.pad_token = self._tokenizer.eos_token
 
-        dtype = "auto" if self.dtype == "auto" else getattr(torch, self.dtype)
         device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
+        dtype = resolve_torch_dtype(self.dtype, device)
         # Loading initialises weights before reading the checkpoint, which consumes RNG state. Fork the
         # RNG so that a lazy load inside the first generate_one() does not shift that answer's sampling
         # (otherwise a resumed run would sample its first new question differently).
         cuda_devices = list(range(torch.cuda.device_count())) if torch.cuda.is_available() else []
         with torch.random.fork_rng(devices=cuda_devices):
-            self._model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype=dtype).to(device)
+            model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype=dtype)
+            self.check_param_budget(model, self.model_id)
+            self._model = model.to(device)
         self._model.eval()
 
     def load(self) -> "HuggingFaceGenerator":
@@ -104,10 +146,11 @@ class HuggingFaceGenerator:
 
     def build_prompt_text(self, question: str, chunks: list[Chunk]) -> str:
         self._load()
+        prepared = prepare_context_chunks(chunks, context_mode=self.context_mode)
         if self.prompt_style == "legal":
-            messages = format_legal_prompt(question, chunks)
+            messages = format_legal_prompt(question, prepared, context_mode=self.context_mode)
         else:
-            messages = [{"role": "user", "content": format_baseline_prompt(question, chunks)}]
+            messages = [{"role": "user", "content": format_baseline_prompt(question, prepared)}]
         if not self.use_chat_template:
             return "\n\n".join(m["content"] for m in messages)
         return self._tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
@@ -117,19 +160,23 @@ class HuggingFaceGenerator:
 
         self._load()
         prompt_text = self.build_prompt_text(question, chunks)
-        # No truncation: the baseline prompt ends with the question and the answer instruction, so
-        # right-side truncation would drop exactly those. Qwen1.5 accepts 32k tokens, and the
-        # Baseline pipeline never truncates.
+        # No truncation: the prompt ends with the question and the answer instruction, so
+        # right-side truncation would drop exactly those. Qwen1.5 / Qwen2.5 accept 32k tokens.
         inputs = self._tokenizer(prompt_text, return_tensors="pt")
         inputs = {k: v.to(self._model.device) for k, v in inputs.items()}
 
-        gen_kwargs = {
+        gen_kwargs: dict = {
             "max_new_tokens": self.max_new_tokens,
             "do_sample": self.do_sample,
             "pad_token_id": self._tokenizer.pad_token_id,
         }
         if self.do_sample:
             gen_kwargs.update(temperature=self.temperature, top_k=self.top_k, top_p=self.top_p)
+        else:
+            # Override model generation_config sampling defaults cleanly when greedy decoding is requested
+            gen_kwargs.update(temperature=None, top_p=None, top_k=None)
+        if self.repetition_penalty != 1.0:
+            gen_kwargs["repetition_penalty"] = self.repetition_penalty
 
         with torch.no_grad():
             output_ids = self._model.generate(**inputs, **gen_kwargs)[0]

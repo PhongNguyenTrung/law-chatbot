@@ -30,12 +30,12 @@ Qua kiểm tra mã nguồn `Baseline.ipynb` và phân tích thống kê đáp á
 1. **Minh bạch hoá lỗi rò rỉ Prompt qua thực nghiệm E0 vs. E0b:**
    * `E0` (`configs/e0_baseline.yaml`): Giữ `return_new_tokens_only: false` để tái lập đúng 100% code của `Baseline.ipynb`.
    * `E0b` (`configs/e0b_baseline_clean.yaml`): Bật `return_new_tokens_only: true` trên cùng mô hình `Qwen/Qwen1.5-1.8B` để lượng hoá riêng tác động của việc sửa lỗi rò rỉ prompt.
-2. **Nâng cấp lên `Qwen/Qwen2.5-3B-Instruct` với Chat Template chuẩn (E6):**
-   Sử dụng `tokenizer.apply_chat_template(..., add_generation_prompt=True)` và chỉ giải mã phần token mới sinh (`output_ids[input_len:]`).
-3. **Thiết kế Prompt theo văn phong pháp lý chuẩn của `RES` (E7) và gắn nhãn nguồn cho Context (E9):**
-   Đưa nhãn `[Tài liệu i | Số hiệu: <doc_id> | Điều <X>]` vào từng đoạn ngữ cảnh và hướng dẫn mô hình mở đầu bằng *"Căn cứ theo [Khoản ... Điều ... Số hiệu văn bản] quy định về ... như sau:"* kèm trình bày chi tiết từng ý (`-`, `+`).
-4. **Tăng `max_new_tokens` từ `256` lên `768` (E8):**
-   Cho phép mô hình trích dẫn đầy đủ nội dung các khoản/điểm quy định (~300–450 từ), khớp với phân bố độ dài của đáp án chuẩn trong `RES.xlsx`.
+2. **Nâng cấp lên `Qwen/Qwen2.5-3B-Instruct` với Chat Template chuẩn & Chốt kiểm tra `< 4B` (E6):**
+   Sử dụng `tokenizer.apply_chat_template(..., add_generation_prompt=True)`, giải mã tất định (`do_sample: false`, `dtype: bf16_or_fp16`), chỉ lấy phần token mới sinh và kiểm tra cứng số tham số `< 4.000.000.000` ngay khi nạp mô hình (`HuggingFaceGenerator.check_param_budget`).
+3. **Thiết kế Prompt theo văn phong pháp lý chuẩn (E7), tăng `max_new_tokens = 768` (E8) và Tích hợp Ngữ cảnh (E9):**
+   * **E7 (`prompt_style: legal`):** Dựa trên thống kê 2.545 câu không thuộc `test` (đáp án trung bình 351,0 từ, p90 = 579,6 từ; 64,60% mở đầu *"Căn cứ/Theo"*; 92,14% nêu *"Điều"*), hướng dẫn mô hình mở đầu bằng *"Căn cứ theo [Khoản ... Điều ... Số hiệu văn bản] quy định về ... như sau:"* khi có văn bản trực tiếp trong ngữ cảnh; khi kho thiếu văn bản mới ban hành, phân tích chi tiết dựa trên văn bản pháp luật liên quan trong ngữ cảnh và tuyệt đối không bịa số hiệu giả.
+   * **E8 (`max_new_tokens: 768`):** Mở rộng giới hạn sinh từ 256 lên 768 tokens để bao phủ trọn vẹn các khoản/điểm quy định.
+   * **E9 (`context_mode: structured_reordered`):** Gộp gọn tiêu đề `[Văn bản: ...]` vào một nhãn nguồn duy nhất `=== Tài liệu tham khảo i [...] ===` (không lặp tiêu đề hai lần), khử đoạn trùng lặp cùng văn bản (`Jaccard >= 0,85`) và đảo vị trí *Lost-in-the-Middle* (`[rank1, rank3, ..., rank4, rank2]`) để đoạn quan trọng thứ hai nằm sát ngay trước câu hỏi.
 
 ---
 

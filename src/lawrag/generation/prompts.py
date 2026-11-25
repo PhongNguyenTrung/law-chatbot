@@ -1,8 +1,13 @@
-"""Prompt templates for Baseline reproduction (E0) and improved legal QA (E6-E9)."""
+"""Prompt templates for Baseline reproduction (E0/E0b/E6) and Vietnamese legal QA (E7-E9).
+
+System-boundary safe: prompt rules are informed only by non-test corpus/domain statistics
+(never imports evaluation data modules).
+"""
 
 from __future__ import annotations
 
 from lawrag.chunking.fixed_size import Chunk
+from lawrag.generation.context import format_legal_context
 
 
 def format_baseline_prompt(question: str, chunks: list[Chunk]) -> str:
@@ -20,25 +25,38 @@ Trả lời ngắn gọn và chính xác nhất có thể:
 """
 
 
-def format_legal_prompt(question: str, chunks: list[Chunk], include_citation_labels: bool = True) -> list[dict[str, str]]:
-    """Chat messages formatted in the exact legal citation style of RES answers."""
-    ctx_blocks = []
-    for i, c in enumerate(chunks, start=1):
-        if include_citation_labels and c.doc_id:
-            header = f"[Tài liệu {i} | Số hiệu: {c.doc_id}" + (f" | {c.section}]" if c.section else "]")
-            ctx_blocks.append(f"{header}\n{c.text}")
-        else:
-            ctx_blocks.append(c.text)
-    context = "\n\n".join(ctx_blocks)
+LEGAL_SYSTEM_PROMPT = (
+    "Bạn là chuyên gia tư vấn pháp luật Việt Nam. Hãy trả lời câu hỏi dựa chặt chẽ vào ngữ cảnh tham khảo theo các quy tắc sau:\n"
+    "1. Khi ngữ cảnh chứa trực tiếp văn bản hoặc điều khoản được hỏi: Mở đầu bằng cụm từ "
+    "'Căn cứ theo [Khoản ... Điều ... Số hiệu/Tên văn bản] quy định về ... như sau:', sau đó trình bày đầy đủ, chi tiết "
+    "các khoản, điểm, điều kiện, trình tự, mức quy định và mốc thời gian có liên quan dưới dạng gạch đầu dòng (- và +).\n"
+    "2. Khi ngữ cảnh chưa có đúng văn bản mới ban hành được hỏi mà chỉ có các văn bản pháp luật liên quan cùng lĩnh vực: "
+    "Tuyệt đối KHÔNG tự bịa đặt số Điều hoặc số hiệu văn bản không xuất hiện trong ngữ cảnh; hãy mở đầu bằng "
+    "'Căn cứ theo quy định pháp luật liên quan tại [Số hiệu/Tên văn bản trong ngữ cảnh] quy định về ... như sau:', "
+    "phân tích đầy đủ các nguyên tắc, điều kiện, quyền và nghĩa vụ pháp lý liên quan trực tiếp đến câu hỏi dưới dạng gạch đầu dòng (- và +), "
+    "và nêu rõ nếu văn bản chuyên biệt được hỏi chưa có toàn văn trong tài liệu tham khảo.\n"
+    "3. Giữ nguyên thuật ngữ pháp lý trong ngữ cảnh, diễn đạt mạch lạc, đầy đủ ý theo chuẩn giải đáp pháp luật, không lặp lại câu chữ."
+)
 
-    system_msg = (
-        "Bạn là chuyên gia tư vấn pháp luật Việt Nam. Khi trả lời câu hỏi, hãy tuân thủ nghiêm ngặt văn phong chuẩn sau:\n"
-        "1. Mở đầu câu trả lời bằng cụm từ: 'Căn cứ theo [Khoản ... Điều ... Tên/Số hiệu văn bản] quy định về ... như sau:'\n"
-        "2. Trích dẫn đầy đủ, chi tiết các ý, khoản, điểm có liên quan dưới dạng gạch đầu dòng (- và +), giữ nguyên thuật ngữ pháp lý trong ngữ cảnh.\n"
-        "3. Nếu ngữ cảnh không chứa văn bản trực tiếp, hãy dựa vào quy định pháp luật liên quan gần nhất và vẫn trình bày đầy đủ theo cấu trúc 'Căn cứ theo Điều ... quy định như sau:'."
+
+def format_legal_prompt(
+    question: str,
+    chunks: list[Chunk],
+    include_citation_labels: bool = True,
+    context_mode: str = "raw",
+) -> list[dict[str, str]]:
+    """Build `[system, user]` chat messages in Vietnamese statutory citation style."""
+    if include_citation_labels:
+        context = format_legal_context(chunks, context_mode=context_mode)
+    else:
+        context = "\n\n".join(c.text for c in chunks)
+
+    user_msg = (
+        f"Ngữ cảnh tham khảo:\n{context}\n\n"
+        f"Câu hỏi: {question}\n\n"
+        "Hãy trả lời đầy đủ, chi tiết và trích dẫn căn cứ chính xác từ ngữ cảnh tham khảo:"
     )
-    user_msg = f"Ngữ cảnh tham khảo:\n{context}\n\nCâu hỏi: {question}\n\nHãy trả lời đầy đủ, chi tiết theo đúng văn phong pháp lý:"
     return [
-        {"role": "system", "content": system_msg},
+        {"role": "system", "content": LEGAL_SYSTEM_PROMPT},
         {"role": "user", "content": user_msg},
     ]

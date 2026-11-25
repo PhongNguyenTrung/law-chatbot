@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEM_DIRS = [ROOT / "src" / "lawrag" / d for d in ("chunking", "index", "retrieval", "generation")] + [ROOT / "app"]
+SYSTEM_FILES = [ROOT / "src" / "lawrag" / "pipeline.py"]
 FORBIDDEN_MODULES = {"lawrag.data.res", "lawrag.data.labels"}
 FORBIDDEN_TEXT = [
     r"RES\.xlsx",
@@ -59,6 +60,9 @@ def test_system_code_does_not_touch_evaluation_data():
     violations = []
     for d in SYSTEM_DIRS:
         for py in d.rglob("*.py") if d.exists() else []:
+            violations += [f"{py.relative_to(ROOT)}:{v}" for v in check_source(py.read_text(encoding="utf-8"))]
+    for py in SYSTEM_FILES:
+        if py.exists():
             violations += [f"{py.relative_to(ROOT)}:{v}" for v in check_source(py.read_text(encoding="utf-8"))]
     assert not violations, "System code reads evaluation data:\n" + "\n".join(violations)
 
