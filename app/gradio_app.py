@@ -110,29 +110,43 @@ _VI_STOPWORDS = frozenset(
         "này",
     }
 )
-_QUERY_TERM_RE = re.compile(r"[0-9a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/-]{2,}", re.IGNORECASE)
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+_QUERY_TERM_RE = re.compile(
+    r"[0-9a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ/-]{2,}",
+    re.IGNORECASE,
+)
 
 
 def highlight_query_terms_html(raw_text: str, query: str, max_terms: int = 12) -> str:
-    """HTML-escape `raw_text` safely and wrap non-stopword query terms in `<mark>` tags."""
-    escaped = html.escape(str(raw_text))
-    q_norm = unicodedata.normalize("NFC", str(query)).lower()
+    """Match non-stopword query terms on raw text FIRST, then HTML-escape each slice safely.
+
+    Matching before escaping prevents query tokens like `quot` or `amp` from corrupting
+    HTML entities (`&quot;`, `&amp;`), while guaranteeing 100% XSS safety on every fragment.
+    """
+    text_norm = _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", str(raw_text)))
+    q_norm = _UNICODE_DASH_RE.sub("-", unicodedata.normalize("NFC", str(query))).lower()
     terms: list[str] = []
     for tok in _QUERY_TERM_RE.findall(q_norm):
         if tok not in _VI_STOPWORDS and len(tok) >= 3 and tok not in terms:
             terms.append(tok)
     if not terms:
-        return escaped.replace("\n", "<br>")
+        return html.escape(text_norm).replace("\n", "<br>")
 
     # Sort longest first so document IDs like "14/2022/tt-nhnn" match before substrings
     terms = sorted(terms, key=len, reverse=True)[:max_terms]
-    escaped_terms = [re.escape(html.escape(t)) for t in terms]
-    pat = re.compile(r"(?<!\w)(" + "|".join(escaped_terms) + r")(?!\w)", re.IGNORECASE)
-    highlighted = pat.sub(
-        r'<mark style="background:#fef08a;color:#1e293b;padding:0 2px;border-radius:3px;">\1</mark>',
-        escaped,
-    )
-    return highlighted.replace("\n", "<br>")
+    pat = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(t) for t in terms) + r")(?!\w)", re.IGNORECASE)
+
+    out_parts: list[str] = []
+    last = 0
+    for m in pat.finditer(text_norm):
+        out_parts.append(html.escape(text_norm[last : m.start()]))
+        out_parts.append(
+            f'<mark style="background:#fef08a;color:#1e293b;padding:0 2px;border-radius:3px;">'
+            f"{html.escape(m.group(0))}</mark>"
+        )
+        last = m.end()
+    out_parts.append(html.escape(text_norm[last:]))
+    return "".join(out_parts).replace("\n", "<br>")
 
 
 def format_status_banner(citations: list[CitationItem], latency_sec: float, retrieval_only: bool = False) -> str:
@@ -262,22 +276,27 @@ def build_gradio_blocks(
 
     prov = pipeline.provenance
     ret_desc = prov.get("retrieval_method", "hybrid_rerank")
-    reranker_desc = prov.get("reranker_model", "không dùng")
+    reranker_desc = prov.get("reranker_model") or "không dùng"
     n_chunks = prov.get("n_chunks", 0)
     n_chunks_vi = f"{int(n_chunks):,}".replace(",", ".") if n_chunks else "N/A"
+    if retrieval_only or pipeline.generate_fn is None:
+        gen_desc = "Tắt (--retrieval-only)"
+    else:
+        gen_model = prov.get("generator_model") or "LLM (< 4B)"
+        gen_desc = f"{gen_model} (< 4B tham số)"
 
     blocks_kwargs: dict = {"title": "LawRAG — Hỏi đáp Pháp luật Tiếng Việt"}
     if "theme" in inspect.signature(gr.Blocks.__init__).parameters:
         blocks_kwargs["theme"] = gr.themes.Soft()
 
+    header_md = (
+        "# ⚖️ LawRAG — Hệ thống Hỏi đáp Pháp luật Tiếng Việt\n"
+        f"**Cấu hình:** `{config_label}` &nbsp;·&nbsp; **Truy hồi:** `{ret_desc}` ({n_chunks_vi} đoạn văn bản) "
+        f"&nbsp;·&nbsp; **Reranker:** `{reranker_desc}` &nbsp;·&nbsp; **Mô hình sinh:** `{gen_desc}`"
+    )
+
     with gr.Blocks(**blocks_kwargs) as demo:
-        gr.Markdown(
-            f"""
-            # ⚖️ LawRAG — Hệ thống Hỏi đáp Pháp luật Tiếng Việt
-            **Cấu hình:** `{config_label}` &nbsp;·&nbsp; **Truy hồi:** `{ret_desc}` ({n_chunks_vi} đoạn văn bản)
-            &nbsp;·&nbsp; **Reranker:** `{reranker_desc}` &nbsp;·&nbsp; **Mô hình sinh:** `Qwen/Qwen2.5-3B-Instruct` (`3,09B < 4B` tham số)
-            """
-        )
+        gr.Markdown(header_md)
 
         with gr.Row():
             with gr.Column(scale=5):

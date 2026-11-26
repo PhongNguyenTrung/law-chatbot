@@ -105,7 +105,43 @@ def _explicit_year_for_id(doc_id: str, query: str) -> int | None:
     return None
 
 
-def extract_query_doc_hints(query: str, corpus_dir: str | Path | None = None) -> dict[str, int | None]:
+def build_law_title_entries_from_chunks(chunks_by_doc: dict[str, list]) -> tuple[tuple[str, str, int], ...]:
+    """Fallback builder extracting `(title_with_year, doc_id, year)` directly from loaded chunks when `corpus_dir` is absent."""
+    mapping: dict[str, tuple[str, int]] = {}
+    for doc_id, clist in sorted(chunks_by_doc.items()):
+        if "QH" not in doc_id.upper() or not clist:
+            continue
+        first = clist[0]
+        yr = getattr(first, "year", None)
+        if not yr:
+            m_yr = YEAR_IN_ID_RE.search(doc_id)
+            yr = int(m_yr.group(1)) if m_yr else None
+        if not yr:
+            continue
+        txt = _norm_hyphens(getattr(first, "text", ""))
+        if not txt.startswith("[Văn bản:"):
+            continue
+        end_bracket = txt.find("]")
+        if end_bracket <= 0:
+            continue
+        parts = [p.strip() for p in txt[1:end_bracket].split("|")]
+        if len(parts) < 2:
+            continue
+        raw_title = parts[1]
+        if not re.match(r"^(?:BỘ\s+LUẬT|LUẬT)\b", raw_title, re.IGNORECASE):
+            continue
+        title = _norm_title(re.sub(r"\.{3}$", "", raw_title))
+        for key in (f"{title} {yr}", f"{title} năm {yr}"):
+            if key not in mapping or ("VBHN" in mapping[key][0] and "QH" in doc_id and "VBHN" not in doc_id):
+                mapping[key] = (doc_id, int(yr))
+    return tuple((k, v[0], v[1]) for k, v in sorted(mapping.items(), key=lambda kv: (-len(kv[0]), kv[0])))
+
+
+def extract_query_doc_hints(
+    query: str,
+    corpus_dir: str | Path | None = None,
+    fallback_entries: tuple[tuple[str, str, int], ...] = (),
+) -> dict[str, int | None]:
     """Extract `{doc_id: required_year_or_None}` mentioned in a user query.
 
     Normalizes Unicode hyphens (`U+2011` etc.) first so citations like `15/2024/TT‑NHNN`
@@ -117,8 +153,13 @@ def extract_query_doc_hints(query: str, corpus_dir: str | Path | None = None) ->
     for did in extract_doc_numbers(q_clean):
         hints[did] = _explicit_year_for_id(did, q_clean)
 
-    if corpus_dir is not None:
+    entries: tuple[tuple[str, str, int], ...] = ()
+    if corpus_dir is not None and Path(corpus_dir).exists():
         entries = build_corpus_law_title_entries(str(Path(corpus_dir).resolve()))
+    elif fallback_entries:
+        entries = fallback_entries
+
+    if entries:
         q_low = _norm_title(q_clean)
         for title_key, doc_id, yr in entries:
             if re.search(rf"(?<!\w){re.escape(title_key)}(?!\w)", q_low):
