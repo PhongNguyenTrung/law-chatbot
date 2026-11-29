@@ -1,9 +1,88 @@
 \section{Phương pháp cải tiến}
 \label{sec:method}
+
+Từ năm điểm yếu của Baseline ở Mục~\ref{subsec:baseline_weak}, chúng tôi thiết kế chuỗi cải tiến đơn biến từ E1 đến E9 (Bảng~\ref{tab:ablation_design}). Các cấu hình E1--E5 nâng cấp tầng truy hồi trên tập \texttt{covered} (69 câu); các cấu hình E5b--E9 nâng cấp tầng sinh câu trả lời và tích hợp ngữ cảnh trên tập \texttt{dev} (100 câu) và \texttt{covered}. Mỗi bước chỉ thay đổi một khoá cấu hình so với bước liền trước (trong đó E1, E6 và E9 là các gói gồm nhiều chỉnh sửa đi kèm nhau). Toàn bộ tham số thiết kế dựa trên thống kê đáp án đều tính trên 2.545 câu không thuộc tập \texttt{test}.
+
+\begin{table}[H]
+\centering
+\caption{Chuỗi thí nghiệm từ Baseline (E0) đến E9. Mỗi bước đổi một khoá cấu hình so với bước liền trước; E1, E6 và E9 là các gói gồm nhiều thay đổi.}
+\label{tab:ablation_design}
+\small
+\begin{tabularx}{\textwidth}{ll>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Mã} & \textbf{Tầng} & \textbf{Thay đổi so với bước liền trước} \\
+\midrule
+E0  & Đầu-cuối & Tái lập nguyên bản \texttt{Baseline.ipynb} (\texttt{return\_new\_tokens\_only = False}). \\
+E0b & Sinh & Tách bỏ phần \emph{prompt} lặp lại trong đầu ra (\texttt{return\_new\_tokens\_only = True}). \\
+\midrule
+E1  & Truy hồi & Nối dòng bị ngắt, chia \emph{chunk} theo Chương, Điều, Khoản (\texttt{max\_words = 200}) và thêm dòng tiêu đề nguồn; giữ \texttt{vietnamese-sbert} và khoảng cách Euclid của E0. \\
+E2a & Truy hồi & Đổi mô hình \emph{embedding} sang \texttt{vietnamese-bi-encoder} (tách từ \texttt{pyvi}, tích vô hướng chuẩn hoá). \\
+E3a & Truy hồi & Chỉ mục từ khoá thưa BM25 (\texttt{bm25s} kết hợp \texttt{pyvi}, bảo toàn số hiệu có dấu \texttt{/}). \\
+E3  & Truy hồi & Hợp nhất thứ hạng của E2a và E3a bằng Reciprocal Rank Fusion (RRF, \(k_0 = 60\)). \\
+E4  & Truy hồi & Xếp hạng lại 50 ứng viên RRF bằng Cross-Encoder \texttt{BAAI/bge-reranker-v2-m3}. \\
+E5  & Truy hồi & Cộng điểm thưởng siêu dữ liệu cho văn bản được nêu trong câu hỏi (có đối chiếu năm). \\
+\midrule
+E5b & Đầu-cuối & Ghép bộ truy hồi E5 với bộ sinh \texttt{Qwen1.5-1.8B} của E0b để đo riêng tác động của truy hồi lên câu trả lời. \\
+E6  & Sinh & Đổi bộ sinh sang \texttt{Qwen2.5-3B-Instruct} (3,09 tỷ tham số), khuôn mẫu hội thoại, giải mã tham lam, \texttt{repetition\_penalty = 1,05}; giữ \emph{prompt} Baseline và \texttt{max\_new\_tokens = 256}. \\
+E7  & Sinh & Đổi sang \emph{prompt} văn phong pháp lý ``Căn cứ theo\dots{}'' chống bịa số hiệu ngoài ngữ cảnh. \\
+E8  & Sinh & Tăng \texttt{max\_new\_tokens} từ 256 lên 768 theo phân bố độ dài đáp án không thuộc \texttt{test}. \\
+E9  & Ngữ cảnh & Gộp tiêu đề nguồn không lặp kép, khử đoạn trùng cùng tệp và đảo thứ tự đầu-cuối. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 \subsection{Tiền xử lý và chia đoạn theo cấu trúc văn bản}
-\subsection{Mô hình embedding}
-\subsection{Truy hồi lai BM25 + dense}
-% BM25~\cite{robertson2009bm25}, RRF~\cite{cormack2009rrf}.
-\subsection{Xếp hạng lại (reranking)}
-\subsection{Tích hợp ngữ cảnh và prompt}
-\subsection{Mô hình sinh}
+\label{subsec:chunking}
+
+Bộ chia đoạn theo cấu trúc ở thí nghiệm E1 xử lý đồng thời lỗi mất ranh giới điều luật và lỗi cắt cụt quá 256 token của Baseline qua ba bước:
+\begin{enumerate}
+    \item \textbf{Chuẩn hoá ký tự và nối dòng ngắt cứng:} chuẩn hoá văn bản về Unicode NFC, thống nhất các dấu gạch ngang về \texttt{-} ASCII, và nối các chỗ xuống dòng nằm sau chữ thường, dấu phẩy, dấu chấm phẩy hoặc chữ số khi dòng kế tiếp không bắt đầu bằng đề mục pháp lý (\texttt{Phần}, \texttt{Chương}, \texttt{Mục}, \texttt{Điều}, khoản đánh số \texttt{1.}, điểm \texttt{a)}). Bước này khôi phục câu bị gãy dòng ở 96,79\% tệp mà vẫn giữ nguyên cấu trúc đề mục và chữ viết hoa.
+    \item \textbf{Chia theo Điều, Khoản trong giới hạn 200 từ:} văn bản được tách theo tiêu đề \texttt{Điều} (hoặc mục La Mã \texttt{I.}, \texttt{II.} với văn bản hành chính không chia Điều). Mỗi \emph{chunk} giới hạn tối đa \texttt{max\_words = 200} từ (chồng lấp 25 từ) để nằm gọn trong cửa sổ 256 token subword của kiến trúc PhoBERT~\cite{nguyen2020phobert}. Nếu một Điều vượt ngân sách từ, hệ thống tách tiếp theo từng Khoản đánh số và lặp lại dòng tên Điều ở đầu mỗi mảnh con.
+    \item \textbf{Gắn tiêu đề ngữ cảnh nguồn:} trích xuất số hiệu, năm ban hành và dòng trích yếu ở đầu tệp để gắn cố định vào đầu mỗi \emph{chunk} theo khuôn:
+    \[
+    \texttt{[Văn bản: <số hiệu> | <tiêu đề văn bản> | <Chương - Điều>]}
+    \]
+    (kèm năm ban hành với các số hiệu không mang năm như \texttt{595/QĐ-BHXH (năm 2017)}). Trên 16.440 tệp, quy trình sinh ra 682.723 \emph{chunk}; ở E1 chúng tôi giữ nguyên \texttt{vietnamese-sbert} và \texttt{IndexFlatL2} của E0 để cô lập riêng đóng góp của cách chia đoạn.
+\end{enumerate}
+
+\subsection{Mô hình biểu diễn vector}
+\label{subsec:embedding}
+
+Ở cấu hình E2a, chúng tôi thay \texttt{vietnamese-sbert} bằng \texttt{bkai-foundation-models/\allowbreak vietnamese-bi-encoder} (768 chiều, tinh chỉnh từ \texttt{phobert-base-v2}~\cite{nguyen2020phobert} chuyên cho tìm kiếm văn bản tiếng Việt, cửa sổ 256 token). Do bộ từ vựng PhoBERT ghép từ tiếng Việt bằng dấu gạch dưới (\texttt{tổ\_chức\_tín\_dụng}), văn bản được tách từ bằng \texttt{pyvi} trước khi mã hoá vector nhưng vẫn giữ nguyên bản gốc tự nhiên cho bước xếp hạng lại và sinh câu trả lời. Các vector chỉ tính một lần, chuẩn hoá \(\ell_2\) về độ dài đơn vị và nạp vào \texttt{faiss.IndexFlatIP} để truy vấn theo độ tương đồng cosine.
+
+\subsection{Truy hồi kết hợp BM25 và vector}
+\label{subsec:hybrid}
+
+Để khắc phục hạn chế của tìm kiếm vector khi khớp chuỗi ký hiệu số hiệu văn bản, ở E3a chúng tôi xây dựng chỉ mục từ khoá thưa Okapi BM25~\cite{robertson2009bm25} (\(k_1 = 1,5\), \(b = 0,75\)) qua thư viện \texttt{bm25s}. Vì bộ tách từ \texttt{pyvi} mặc định cắt các chuỗi có dấu \texttt{/} như \texttt{14/2022/TT-NHNN} thành bốn mảnh rời, bộ tách từ BM25 của chúng tôi trích xuất và bảo toàn nguyên vẹn mọi mã số hiệu, ngày tháng trước khi ghép từ tiếng Việt.
+
+Ở cấu hình E3, do điểm BM25 không chặn trên còn tích vô hướng chuẩn hoá nằm trong \([-1, 1]\), hệ thống lấy \(L_m\) gồm 100 đoạn cao nhất từ mỗi nhánh \(m \in \{\text{dense}, \text{bm25}\}\) rồi hợp nhất bằng Reciprocal Rank Fusion~\cite{cormack2009rrf} (\(k_0 = 60\), \(w_{\text{dense}} = w_{\text{bm25}} = 1,0\)):
+\begin{equation}
+    \text{RRF}(c) = \sum_{m \in \{\text{dense}, \text{bm25}\}} \mathbb{I}(c \in L_m)\,\frac{w_m}{k_0 + \text{rank}_m(c)}.
+\end{equation}
+Năm mươi đoạn có điểm \(\text{RRF}(c)\) cao nhất (\texttt{candidate\_k = 50}) được chuyển sang giai đoạn xếp hạng lại.
+
+\subsection{Xếp hạng lại và ưu tiên siêu dữ liệu}
+\label{subsec:rerank_boost}
+
+\paragraph{Xếp hạng lại bằng Cross-Encoder (E4).} Bi-Encoder mã hoá câu hỏi và đoạn văn độc lập nên không mô hình hoá được tương tác chú ý chéo giữa từng từ. Ở E4, 50 ứng viên RRF được ghép trực tiếp thành cặp \((q, c)\) và chấm điểm lại bằng mô hình đa ngữ \texttt{BAAI/bge-reranker-v2-m3}~\cite{chen2024bgem3} (\texttt{max\_length = 512}).
+
+\paragraph{Ưu tiên số hiệu và tên luật nêu trong câu hỏi (E5).} Khi câu hỏi nêu đích danh số hiệu hoặc tên một bộ luật, hệ thống đối chiếu với biểu thức chính quy bắt số hiệu và bảng 54 tên Luật, Bộ luật quét tự động từ tiêu đề các tệp trong \texttt{export\_1}. Để không cộng nhầm cho văn bản trùng số hiệu nhưng khác năm ban hành, chỉ các \emph{chunk} khớp cả số hiệu lẫn năm nêu trong câu hỏi mới được cộng thưởng (\texttt{+0,015} vào điểm RRF và \texttt{+1,5} sau bước Cross-Encoder).
+
+\subsection{Mô hình sinh câu trả lời}
+\label{subsec:llm}
+
+Giữa E0b và E6 có đồng thời thay đổi ở tầng truy hồi và mô hình sinh, nên chúng tôi đặt cấu hình cầu nối \textbf{E5b} ghép bộ truy hồi E5 với đúng bộ sinh \texttt{Qwen/Qwen1.5-1.8B} (\texttt{return\_new\_tokens\_only = True}) của E0b nhằm đo riêng tác động của truy hồi lên đầu ra. Sang \textbf{E6}, chúng tôi thay bộ sinh bằng \texttt{Qwen/Qwen2.5-3B-Instruct}~\cite{qwen25} gồm 3,09 tỷ tham số (thoả mãn ràng buộc dưới 4 tỷ tham số, được kiểm tra tự động khi nạp mô hình), áp dụng khuôn mẫu hội thoại chuẩn (\texttt{apply\_chat\_template}), giải mã tham lam (\texttt{do\_sample = False}, \texttt{repetition\_penalty = 1,05}) ở kiểu \texttt{bfloat16} (hoặc \texttt{float16} trên GPU T4), đồng thời vẫn giữ nguyên \emph{prompt} và mức \texttt{max\_new\_tokens = 256} của Baseline.
+
+\subsection{Thiết kế prompt, độ dài sinh và tích hợp ngữ cảnh}
+\label{subsec:prompt_context}
+
+\paragraph{Khuôn mẫu pháp lý ba nhánh chống bịa căn cứ (E7).} Dựa trên thống kê văn phong ở Mục~\ref{sec:data} và thực tế độ phủ kho chỉ đạt 2,73\%, nếu ép mô hình luôn mở đầu ``Căn cứ Điều X'' thì mô hình dễ bịa điều luật khi thiếu tài liệu, còn nếu từ chối cụt ngủn một câu 15 từ thì hệ số phạt độ dài kéo BLEU về gần 0. \emph{Prompt} hệ thống ở E7 phân biệt ba trường hợp theo nội dung của 5 đoạn ngữ cảnh:
+\begin{enumerate}
+    \item \emph{Ngữ cảnh chứa đúng văn bản/điều khoản được hỏi:} mở đầu theo mẫu ``Căn cứ theo Điều\dots{} [tên và số hiệu văn bản] quy định về\dots{} như sau:'' (chỉ dẫn chiếu số Điều, Khoản có thật trong ngữ cảnh) và trình bày chi tiết các điểm bằng dấu \texttt{-}, \texttt{+}.
+    \item \emph{Ngữ cảnh chỉ có văn bản cùng lĩnh vực:} không bịa số hiệu ngoài ngữ cảnh; mở đầu ``Căn cứ theo quy định pháp luật liên quan tại\dots{}'', nêu nguyên tắc pháp lý từ tài liệu hiện có và ghi chú rõ văn bản mới được hỏi chưa có toàn văn trong kho tham khảo.
+    \item \emph{Ngữ cảnh lệch hẳn lĩnh vực:} không viện dẫn gượng ép văn bản khác chủ đề, nêu rõ tài liệu tham khảo chưa có văn bản được hỏi và giải thích ngắn gọn nguyên tắc chung.
+\end{enumerate}
+
+\paragraph{Mở rộng giới hạn độ dài sinh (E8).} Vì đáp án chuẩn ngoài tập \texttt{test} dài trung bình 351,0 từ (phân vị 90 là 579,6 từ, tương đương 500--800 token subword), ở E8 chúng tôi tăng \texttt{max\_new\_tokens} từ 256 lên 768 để mô hình trình bày trọn vẹn các khoản mục và loại bỏ phạt độ dài giả tạo trên BLEU.
+
+\paragraph{Tích hợp và sắp xếp lại ngữ cảnh (E9).} Thay vì nối thẳng 5 đoạn từ hạng 1 đến hạng 5 như E6--E8, cấu hình E9 thử nghiệm ba phép biến đổi trước khi đưa ngữ cảnh vào \emph{prompt}: (i) tách dòng \texttt{[Văn bản: \dots]} để gộp vào tiêu đề đánh số duy nhất, tránh lặp kép định danh nguồn; (ii) khử các đoạn đứng sau cùng tệp có độ trùng Jaccard từ vựng từ 0,85 trở lên; và (iii) đảo thứ tự các đoạn theo \([1, 3, 5, 4, 2]\) để đặt hai đoạn quan trọng nhất ở đầu và sát cuối ngữ cảnh theo hiện tượng suy giảm chú ý ở giữa ngữ cảnh dài~\cite{liu2024lost}.

@@ -1,9 +1,50 @@
 \section{Thực nghiệm}
 \label{sec:exp}
-\subsection{Thiết lập}
-% Phần cứng (Colab L4/A100), số câu hỏi dùng (dev 100, test 200).
-\subsection{Đánh giá truy hồi}
-% \input{tables/retrieval_ablation}
-\subsection{Đánh giá câu trả lời}
-% \input{tables/generation_ablation}
-\subsection{Kết quả cuối trên tập test}
+
+\subsection{Thiết lập thực nghiệm}
+\label{subsec:exp_setup}
+
+Mọi thí nghiệm khai báo trong \texttt{configs/*.yaml} với \texttt{seed = 42} (các cấu hình lấy mẫu ngẫu nhiên E0, E0b, E5b đặt lại seed \(42 + \text{qid}\) trước từng câu hỏi) và chạy trên Google Colab GPU NVIDIA L4 (24\,GB). Kho 16.440 tệp tạo ra 176.506 \emph{chunk} với bộ chia Baseline và 682.723 \emph{chunk} với bộ chia theo cấu trúc (E1--E9). Chúng tôi đánh giá trên bốn tập đóng băng ở \texttt{configs/eval\_v2.json}: \texttt{covered} (69 câu) cho tầng truy hồi, \texttt{dev} (100 câu) để chọn cấu hình đầu-cuối, \texttt{test} (200 câu) và \texttt{covered\_test} (6 câu) chạy một lần duy nhất sau khi chốt cấu hình. Độ đo Cosine luôn cố định trên \texttt{keepitreal/vietnamese-sbert}. Để kiểm tra ý nghĩa thống kê trên các tập cỡ vừa, mọi chênh lệch chính đều đi kèm khoảng tin cậy (KTC) 95\% tính bằng bootstrap ghép cặp 10.000 lần lấy mẫu lại (\texttt{scripts/analyze\_results.py}).
+
+\subsection{Kết quả tầng truy hồi}
+\label{subsec:exp_retrieval}
+
+\input{tables/retrieval_ablation}
+
+Bảng~\ref{tab:retrieval_ablation} và Hình~\ref{fig:ablation_progression}a tổng hợp kết quả truy hồi trên 69 câu của \texttt{covered}. Qua chuỗi cải tiến từ E0 đến E4, Hit@1 tăng từ 0,0580 lên 0,5507, Hit@5 từ 0,1594 lên 0,8116, Hit@10 từ 0,2319 lên 0,8696 và MRR@10 từ 0,1029 lên 0,6804:
+\begin{itemize}
+    \item \textbf{Chia đoạn theo Điều/Khoản kèm tiêu đề nguồn (E0 \(\rightarrow\) E1):} dù giữ nguyên \texttt{vietnamese-sbert} và khoảng cách Euclid, việc khôi phục cấu trúc điều luật trong ngưỡng 200 từ nâng Hit@5 thêm +0,3043 (KTC 95\%: \([0,1884;\, 0,4203]\)) và MRR@10 thêm +0,2009 (\([0,1240;\, 0,2818]\)), cải thiện thứ hạng trên 35 câu và chỉ giảm trên 4 câu.
+    \item \textbf{Mô hình \emph{bi-encoder} tiếng Việt và kết hợp BM25 (E1 \(\rightarrow\) E2a, E3a, E3):} chuyển sang \texttt{vietnamese-bi-encoder} có tách từ \texttt{pyvi} (E2a) tiếp tục tăng Hit@1 thêm +0,1449 (\([0,0145;\, 0,2754]\)) và MRR@10 thêm +0,1447 (\([0,0277;\, 0,2599]\)). Chỉ mục từ khoá BM25 độc lập (E3a) đạt Hit@1 tương đương E2a (0,3478 so với 0,3333) với thời gian chạy chỉ 2,73 giây. Hợp nhất hai nhánh qua RRF (E3) đẩy Hit@5 lên 0,6522 và Hit@10 lên 0,7681; dù KTC 95\% của chênh lệch so với E2a chứa 0, RRF mở rộng tập ứng viên top-50 từ cả hai cơ chế khớp từ khoá lẫn ngữ nghĩa cho bước kế tiếp.
+    \item \textbf{Xếp hạng lại và ưu tiên số hiệu (E3 \(\rightarrow\) E4, E5):} Cross-Encoder \texttt{bge-reranker-v2-m3} (E4) tạo bước nhảy lớn thứ hai toàn chuỗi, tăng Hit@1 thêm +0,2029 (\([0,0870;\, 0,3188]\)), Hit@5 thêm +0,1594 (\([0,0725;\, 0,2609]\)) và MRR@10 thêm +0,1824 (\([0,1041;\, 0,2634]\)), thắng E3 ở 28/33 câu có thay đổi thứ hạng. Bước cộng thưởng số hiệu (E5) cho kết quả trùng khít E4 trên cả \texttt{covered} và \texttt{dev} (vì cả 5 câu nêu đích danh văn bản trong \texttt{covered} đều đã được E4 xếp hạng 1); chúng tôi vẫn giữ E5 để hỗ trợ truy vấn nêu số hiệu trực tiếp trên bản trình diễn.
+\end{itemize}
+Trên tập \texttt{dev} (nơi chỉ duy nhất câu \texttt{qid = 1709} có văn bản đích \texttt{14/2022/TT-NHNN} nằm trong kho, trần Hit@\(k\) bằng \(1/98 = 0,0102\)), Baseline E0 trượt khỏi top-10 trong khi mọi cấu hình E1--E5 đều đưa văn bản này lên hạng 1.
+
+\subsection{Kết quả sinh câu trả lời và tích hợp ngữ cảnh}
+\label{subsec:exp_generation}
+
+\input{tables/generation_ablation}
+
+\input{tables/generation_ablation_covered}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ablation_progression.pdf}
+    \caption{Kết quả qua chuỗi thí nghiệm: (a) tầng truy hồi trên \texttt{covered} (69 câu) và (b) câu trả lời đầu-cuối trên \texttt{dev} (100 câu).}
+    \label{fig:ablation_progression}
+\end{figure}
+
+Bảng~\ref{tab:generation_ablation_dev}, Bảng~\ref{tab:generation_ablation_covered} và Hình~\ref{fig:ablation_progression}b trình bày kết quả đầu-cuối trên \texttt{dev} và \texttt{covered}:
+\begin{itemize}
+    \item \textbf{Tách bỏ \emph{prompt} lặp và tác động riêng của truy hồi (E0 \(\rightarrow\) E0b \(\rightarrow\) E5b):} đầu ra 2.386,7 từ của E0 chứa nguyên văn câu hỏi cùng 5 đoạn ngữ cảnh nên thổi phồng Token Overlap (0,7427) nhưng kéo ROUGE-L xuống 0,0806; khi chỉ lấy phần mới sinh (E0b, 160,3 từ), ROUGE-L tăng lên 0,1413 còn Cosine giảm về 0,5702. Ghép tầng truy hồi E5 với bộ sinh \texttt{Qwen1.5-1.8B} (E5b) không làm thay đổi điểm trên \texttt{dev} (chênh lệch Cosine 0,0000, KTC \([-0,0432;\, 0,0434]\)) vì 99/100 câu không có văn bản đích trong kho, nhưng trên \texttt{covered} (\(\text{ctx\_Hit@}5\) tăng từ 15,94\% lên 79,71\%) E5b nâng có ý nghĩa thống kê cả Cosine (+0,0715, \([0,0196;\, 0,1249]\)) lẫn ROUGE-L (+0,0494, \([0,0211;\, 0,0795]\)). Dù vậy, điểm tuyệt đối còn thấp do mô hình nền \texttt{Qwen1.5-1.8B} chen chữ Hán ở 22/69 câu trả lời trên \texttt{covered}.
+    \item \textbf{Mô hình chỉ dẫn, \emph{prompt} pháp lý và ngân sách 768 token (E5b \(\rightarrow\) E6 \(\rightarrow\) E7 \(\rightarrow\) E8):} chuyển sang \texttt{Qwen2.5-3B-Instruct} (E6) loại bỏ hoàn toàn lỗi lạc sang chữ Hán và nâng mạnh kết quả trên \texttt{covered} (Cosine từ 0,6084 lên 0,7873, ROUGE-L từ 0,1798 lên 0,3098); riêng BLEU trên \texttt{dev} giảm nhẹ xuống 0,0941 vì mô hình tuân thủ sát chỉ dẫn ``Trả lời ngắn gọn'' của Baseline (trung bình 93,5 từ so với 351,0 từ của đáp án). Áp dụng \emph{prompt} pháp lý ba nhánh (E7) nâng đồng loạt cả 5 độ đo trên \texttt{dev} (BLEU lên 0,2024, Cosine lên 0,7227). Mở rộng \texttt{max\_new\_tokens} lên 768 (E8) đưa độ dài trung bình lên 301,0 từ và tiếp tục tăng có ý nghĩa thống kê so với E7 trên \texttt{dev} ở Cosine (+0,0121, \([0,0078;\, 0,0167]\)), BLEU (+0,0752, \([0,0538;\, 0,0972]\)) và ROUGE-L (+0,0133, \([0,0068;\, 0,0201]\), thắng 60/87 câu khác điểm).
+    \item \textbf{Sắp xếp lại ngữ cảnh (E8 \(\rightarrow\) E9) và chọn cấu hình cuối:} E9 thấp hơn nhẹ so với E8 trên cả hai tập (KTC 95\% của BLEU và ROUGE-L trên \texttt{dev} và mọi độ đo trên \texttt{covered} đều chứa 0; khoảng cách trên \texttt{covered} chủ yếu do một câu ngoại lệ \texttt{qid = 288} bị lặp từ). Với ngữ cảnh 5 đoạn chỉ dài khoảng 1.200 token, việc đảo thứ tự \([1, 3, 5, 4, 2]\) chưa mang lại lợi ích như trên ngữ cảnh hàng chục nghìn token~\cite{liu2024lost}. Dựa trên kết quả tập \texttt{dev}, chúng tôi chốt \textbf{E8} (\texttt{configs/e8\_max\_tokens.yaml}) làm cấu hình cuối.
+\end{itemize}
+
+\subsection{Kết quả trên tập kiểm thử}
+\label{subsec:exp_test}
+
+\input{tables/final_test_results}
+
+Sau khi chốt E8 trên \texttt{dev}, chúng tôi giữ nguyên mã nguồn và chạy đánh giá một lần duy nhất trên \texttt{test} (200 câu) và \texttt{covered\_test} (6 câu) với cờ \texttt{--allow-test} (Bảng~\ref{tab:final_test}). Trên 200 câu của \texttt{test}, E8 vượt E0b trên cả 5 độ đo (Cosine +0,1432 với KTC 95\% \([0,1207;\, 0,1662]\); BLEU +0,1667 \([0,1477;\, 0,1856]\); ROUGE-L +0,0700 \([0,0580;\, 0,0825]\)) và vượt Baseline gốc E0 trên mọi độ đo ngoại trừ Token Overlap bị thổi phồng do lỗi lặp \emph{prompt}: Cosine tăng +0,0472 (\([0,0345;\, 0,0603]\)), Jaccard +0,0946, BLEU +0,1787 (\([0,1588;\, 0,1986]\)) và ROUGE-L +0,1281 (\([0,1182;\, 0,1390]\), cao hơn E0 ở 195/200 câu).
+
+Ở tầng ngữ cảnh trên \texttt{test}, E8 truy hồi trúng toàn bộ 6/198 câu có văn bản đích nằm trong kho (\(\text{ctx\_Hit@}5 = 3,03\%\), đạt đúng trần độ phủ của tập \texttt{test}, so với 2/198 của E0). Riêng trên 6 câu \texttt{covered\_test} (Phần B), E8 đưa văn bản đích vào top-5 ở cả 6/6 câu (hạng 1 ở 4/6 câu) và đạt Cosine 0,9061, BLEU 0,4257, ROUGE-L 0,3890, minh hoạ rõ chất lượng đầu-cuối khi kho văn bản chứa tài liệu được hỏi.

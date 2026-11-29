@@ -1,5 +1,8 @@
 \section{Giới thiệu}
 \label{sec:intro}
-% Bài toán, động cơ, hạn chế của baseline, đóng góp chính.
-\subsection{Bài toán}
-\subsection{Đóng góp}
+
+Hỏi đáp pháp luật tự động yêu cầu hệ thống tìm đúng văn bản quy phạm pháp luật đang có hiệu lực, dẫn chính xác số hiệu, số Điều, số Khoản và trình bày theo văn phong pháp lý. Mô hình Retrieval-Augmented Generation (RAG)~\cite{lewis2020rag} tách bài toán thành hai bước là truy hồi đoạn văn liên quan từ kho văn bản và sinh câu trả lời dựa trên ngữ cảnh truy hồi được. Trong bài tập này, hệ thống làm việc trên kho 16.440 tệp văn bản pháp luật tiếng Việt (\texttt{export\_1}) và bộ câu hỏi \texttt{RES.xlsx} gồm 2.745 cặp hỏi đáp, với ràng buộc mô hình sinh câu trả lời có dưới 4 tỷ tham số và đánh giá khách quan trên ít nhất 100 cặp câu hỏi.
+
+Khi đối chiếu mã nguồn \texttt{Baseline.ipynb} với hai tập dữ liệu, chúng tôi xác định hai nhóm vấn đề chính. Ở phía hệ thống, Baseline xoá dấu xuống dòng rồi cắt cứng đoạn 2.000 ký tự vượt quá giới hạn 256 token của mô hình \emph{embedding}, làm mất số hiệu văn bản, chỉ dùng tìm kiếm vector đơn lẻ, dùng mô hình nền chưa tinh chỉnh chỉ dẫn và để lẫn toàn bộ \emph{prompt} vào câu trả lời (Mục~\ref{subsec:baseline_weak}). Ở phía dữ liệu, chỉ 2,73\% câu hỏi của \texttt{RES} có văn bản đích nằm trong kho \texttt{export\_1} do lệch lĩnh vực và năm ban hành (Mục~\ref{subsec:coverage}). Độ phủ thấp đòi hỏi một tập đánh giá riêng cho tầng truy hồi để đo được hiệu quả cải tiến tìm kiếm, đồng thời cần thiết kế \emph{prompt} kiểm soát việc viện dẫn khi văn bản được hỏi vắng mặt trong ngữ cảnh.
+
+Phần còn lại của báo cáo được tổ chức như sau. Mục~\ref{sec:data} phân tích đặc điểm dữ liệu, kiểm chứng độ phủ và xây dựng bốn tập đánh giá đóng băng. Mục~\ref{sec:baseline} và Mục~\ref{sec:method} phân tích các điểm yếu của Baseline và trình bày chuỗi cải tiến đơn biến từ E1 đến E9 cho cả tầng truy hồi, tầng sinh câu trả lời và bước tích hợp ngữ cảnh. Mục~\ref{sec:exp} và Mục~\ref{sec:error} báo cáo kết quả định lượng kèm kiểm định độ tin cậy và phân tích lỗi; Mục~\ref{sec:repro} và Mục~\ref{sec:conclusion} trình bày hướng dẫn tái lập, giao diện trình diễn Gradio và các hạn chế của hệ thống.

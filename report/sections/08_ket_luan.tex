@@ -1,0 +1,17 @@
+\section{Kết luận và hạn chế}
+\label{sec:conclusion}
+
+\subsection{Kết luận}
+
+Chúng tôi đã thiết kế và đánh giá có đối chứng hệ thống hỏi đáp pháp luật tiếng Việt dựa trên RAG với mô hình sinh 3,09 tỷ tham số (\texttt{Qwen2.5-3B-Instruct}, thoả mãn trần dưới 4 tỷ tham số). Trên tập kiểm thử đóng băng \texttt{test} gồm 200 câu hỏi, cấu hình đề xuất E8 vượt có ý nghĩa thống kê so với Baseline trên mọi độ đo chất lượng (Cosine tăng từ 0,6753 lên 0,7225; Jaccard từ 0,1834 lên 0,2780; BLEU từ 0,1087 lên 0,2874; ROUGE-L từ 0,0832 lên 0,2113; Token Overlap của Baseline chỉ cao hơn do lỗi chép lặp nguyên \emph{prompt}).
+
+Kết quả thực nghiệm tách bạch đóng góp của từng tầng. Ở tầng truy hồi trên 69 câu có văn bản đích trong kho (\texttt{covered}), chia đoạn theo cấu trúc Điều/Khoản gắn tiêu đề nguồn (E1) và xếp hạng lại bằng Cross-Encoder (E4) đóng góp mức tăng lớn nhất, nâng tổng thể Hit@5 từ 15,94\% lên 81,16\% và MRR@10 từ 0,1029 lên 0,6804. Ở tầng sinh trên \texttt{dev}, việc chuyển sang mô hình tinh chỉnh chỉ dẫn (E6), áp dụng \emph{prompt} pháp lý ba nhánh (E7) và mở rộng ngân sách sinh lên 768 token (E8) giúp loại bỏ lỗi lạc ngôn ngữ, hạn chế bịa số hiệu ngoài ngữ cảnh xuống mức 4,0\% trên \texttt{test} và khớp độ dài trình bày với đáp án chuẩn.
+
+\subsection{Hạn chế và hướng phát triển}
+
+Hệ thống và kết quả đánh giá hiện còn ba hạn chế chính:
+\begin{itemize}
+    \item \textbf{Độ phủ của kho văn bản thấp (2,73\%):} do \texttt{export\_1} thiếu nhóm văn bản ngân hàng giai đoạn 2024--2025, cải tiến truy hồi chưa tạo khác biệt trên tập câu hỏi ngẫu nhiên \texttt{dev} (E5b so với E0b) mà chỉ phát huy tác dụng trên các câu có văn bản đích trong kho (\texttt{covered} và \texttt{covered\_test}). Bổ sung văn bản quy phạm mới ban hành vào kho là hướng cải thiện trực tiếp nhất.
+    \item \textbf{Độ nhạy hạn chế của độ đo từ vựng và sự chồng lấn hiệu lực văn bản:} bốn độ đo trùng khớp từ thưởng cao cho câu trả lời đúng văn phong và đủ dài ngay cả khi viện dẫn văn bản đã hết hiệu lực, trong khi lại chấm thấp các câu từ chối trung thực khi kho thiếu tài liệu (Mục~\ref{sec:error}). Tầng truy hồi cần bổ sung bước trích xuất quan hệ sửa đổi, thay thế từ phần căn cứ ban hành để hạ hạng văn bản cũ, kết hợp đa dạng hoá văn bản trong top-5 và mở rộng truy vấn từ đời thường sang thuật ngữ luật.
+    \item \textbf{Quy mô kiểm chứng chuyên môn:} tập \texttt{covered} (69 câu) và \texttt{covered\_test} (6 câu) còn nhỏ, đồng thời phép kiểm tra ở Mục~\ref{subsec:citation_support} mới dừng ở mức khớp số hiệu văn bản. Đánh giá sâu hơn cần bổ sung độ đo kiểm tra chính xác tới cấp Điều, Khoản và chấm chéo trên một mẫu câu trả lời bởi người có chuyên môn pháp lý.
+\end{itemize}

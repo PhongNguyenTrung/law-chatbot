@@ -1,0 +1,21 @@
+% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá tầng truy hồi trên tập \texttt{covered} (69 câu hỏi có văn bản đích trong kho, không thuộc \texttt{test}). Hạng \(k\) tính theo văn bản duy nhất.}
+\label{tab:retrieval_ablation}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}Xrrrrr}
+\toprule
+\textbf{Mã} & \textbf{Cấu hình truy hồi} & \textbf{Hit@1} & \textbf{Hit@5} & \textbf{Hit@10} & \textbf{MRR@10} & \textbf{TG (s)} \\
+\midrule
+E0 & 2.000 ký tự, chữ thường + \texttt{vietnamese-sbert} (L2) & 0,0580 & 0,1594 & 0,2319 & 0,1029 & 38,82 \\
+E1 & Chia theo Điều/Khoản (200 từ) + tiêu đề + \texttt{vietnamese-sbert} (L2) & 0,1884 & 0,4638 & 0,6087 & 0,3037 & 47,25 \\
+E2a & Chia theo Điều/Khoản + \texttt{vietnamese-bi-encoder} (\texttt{pyvi}, IP) & 0,3333 & 0,5942 & 0,6812 & 0,4485 & 50,35 \\
+E3a & Chia theo Điều/Khoản + BM25 (\texttt{bm25s} + \texttt{pyvi}) & 0,3478 & 0,5072 & 0,6087 & 0,4262 & 2,73 \\
+E3 & Kết hợp BM25 + \texttt{vietnamese-bi-encoder} qua RRF & 0,3478 & 0,6522 & 0,7681 & 0,4980 & 46,07 \\
+E4 & E3 + Cross-Encoder \texttt{bge-reranker-v2-m3} (top-50) & \textbf{0,5507} & \textbf{0,8116} & \textbf{0,8696} & \textbf{0,6804} & 65,03 \\
+E5 & E4 + ưu tiên số hiệu và tên luật (đối chiếu năm) & \textbf{0,5507} & \textbf{0,8116} & \textbf{0,8696} & \textbf{0,6804} & 50,26 \\
+\bottomrule
+\end{tabularx}
+\end{table}

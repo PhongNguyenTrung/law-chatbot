@@ -235,3 +235,24 @@ def test_rag_pipeline_deduplicates_citation_cards():
     assert "14/2022/TT-NHNN" in resp.answer
     # Overlapping duplicate c1_dup was filtered out from UI citation cards; ranks renumbered 1, 2
     assert [(c.rank, c.doc_id) for c in resp.citations] == [(1, "14/2022/TT-NHNN"), (2, "73/2024/NĐ-CP")]
+
+
+def test_half_dtype_uses_float16_on_t4_and_bfloat16_on_ampere(monkeypatch):
+    """T4 (sm_75) reports emulated bf16 support; only sm_80+ should get bfloat16."""
+    import sys
+    import types
+
+    from lawrag import device
+
+    fake = types.SimpleNamespace(bfloat16="bf16", float16="fp16")
+    fake.cuda = types.SimpleNamespace(
+        is_available=lambda: True,
+        is_bf16_supported=lambda *a, **k: True,
+        get_device_capability=lambda *a: (7, 5),
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake)
+    assert device.cuda_half_dtype() == "fp16"
+    fake.cuda.get_device_capability = lambda *a: (8, 9)
+    assert device.cuda_half_dtype() == "bf16"
+    fake.cuda.is_available = lambda: False
+    assert device.cuda_native_bf16() is False

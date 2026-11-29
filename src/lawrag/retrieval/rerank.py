@@ -35,7 +35,9 @@ class CrossEncoderReranker:
 
             dtype_kwargs = {}
             if torch.cuda.is_available() and (self.device is None or self.device.startswith("cuda")):
-                dtype_kwargs["torch_dtype"] = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+                from lawrag.device import cuda_half_dtype
+
+                dtype_kwargs["torch_dtype"] = cuda_half_dtype()
 
             init_params = inspect.signature(CrossEncoder.__init__).parameters
             ce_kwargs: dict = {"device": self.device, "max_length": self.max_length}

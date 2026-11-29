@@ -39,7 +39,9 @@ def resolve_torch_dtype(dtype_name: str, device: str):
         return "auto"
     if dtype_name == "bf16_or_fp16":
         if device.startswith("cuda") and torch.cuda.is_available():
-            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            from lawrag.device import cuda_half_dtype
+
+            return cuda_half_dtype()
         return torch.float32
     return getattr(torch, dtype_name)
 

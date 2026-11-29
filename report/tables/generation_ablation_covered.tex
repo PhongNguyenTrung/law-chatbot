@@ -1,0 +1,23 @@
+% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá câu trả lời đầu-cuối trên tập \texttt{covered} (69 câu). Độ đo Cosine tính cố định bằng \texttt{keepitreal/vietnamese-sbert}.}
+\label{tab:generation_ablation_covered}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}Xrrrrrr}
+\toprule
+\textbf{Mã} & \textbf{Cấu hình hệ thống} & \textbf{Cosine} & \textbf{Jaccard} & \textbf{Overlap} & \textbf{BLEU} & \textbf{ROUGE-L} & \textbf{Từ TB} \\
+\midrule
+E0 & Baseline gốc (\texttt{Qwen1.5-1.8B}, lẫn \emph{prompt}, 256 token) & 0,7336 & 0,2306 & \textbf{0,8091} & 0,1270 & 0,1229 & 2.324,5 \\
+E0b & Baseline tách bỏ \emph{prompt} lặp lại (256 token) & 0,5369 & 0,1481 & 0,1673 & 0,1119 & 0,1304 & 149,7 \\
+\midrule
+E5b & Truy hồi E5 + \texttt{Qwen1.5-1.8B} (tách \emph{prompt}, 256 token) & 0,6084 & 0,1808 & 0,1939 & 0,1258 & 0,1798 & 157,1 \\
+\midrule
+E6 & Truy hồi E5 + \texttt{Qwen2.5-3B-Instruct} (\emph{chat template}, 256 token) & 0,7873 & 0,3696 & 0,2920 & 0,1906 & 0,3098 & 113,7 \\
+E7 & E6 + \emph{prompt} pháp lý ``Căn cứ theo\dots{}'' & 0,8387 & 0,4291 & 0,3856 & 0,2589 & 0,3816 & 156,3 \\
+E8 & E7 + mở rộng \texttt{max\_new\_tokens = 768} & \textbf{0,8465} & \textbf{0,4580} & 0,5585 & \textbf{0,4050} & \textbf{0,4079} & 306,2 \\
+E9 & E8 + gộp nhãn nguồn, khử trùng và đảo thứ tự ngữ cảnh & 0,8350 & 0,4411 & 0,5257 & 0,3862 & 0,3821 & 289,1 \\
+\bottomrule
+\end{tabularx}
+\end{table}

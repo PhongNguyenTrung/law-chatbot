@@ -1,3 +1,44 @@
-\section{Hướng dẫn tái lập và demo}
-\label{sec:howto}
-% Colab setup notebook, build index, chạy eval, chạy demo Gradio.
+\section{Hướng dẫn tái lập và chạy bản trình diễn}
+\label{sec:repro}
+
+\subsection{Tổ chức mã nguồn và quy trình tái lập}
+
+Toàn bộ mã nguồn, cấu hình thí nghiệm và sổ tay Google Colab được công khai tại kho lưu trữ GitHub: \href{https://github.com/PhongNguyenTrung/law-chatbot}{\texttt{https://github.com/\allowbreak PhongNguyenTrung/\allowbreak law-chatbot}}. Hệ thống được đóng gói thành thư viện Python \texttt{src/lawrag} tách biệt với các tệp cấu hình (\texttt{configs/e0\_baseline.yaml} đến \texttt{e9\_context\_integration.yaml}), tệp đóng băng dữ liệu đánh giá (\texttt{configs/eval\_v2.json}), kịch bản dòng lệnh (\texttt{scripts/}), 5 sổ tay thực nghiệm (\texttt{notebooks/}) và bộ 95 bài kiểm thử đơn vị (\texttt{tests/}).
+
+Trên máy có GPU hoặc Google Colab GPU L4, quy trình cài đặt, dựng chỉ mục và tái lập kết quả trên cấu hình đề xuất E8 thực hiện như sau (danh sách lệnh chạy lô đầy đủ cho mọi biến thể E0--E9 được trình bày tại \href{https://github.com/PhongNguyenTrung/law-chatbot/blob/main/README.md}{\texttt{README.md}} trên GitHub):
+
+\begin{lstlisting}[language=bash]
+# 1. Sao chep kho ma nguon, cai dat goi lawrag va chay 95 kiem thu don vi
+git clone https://github.com/PhongNguyenTrung/law-chatbot.git && cd law-chatbot
+pip install -e ".[rag,dev]" && pytest -q
+
+# 2. Tao cac tap chia co dinh (seed=42) tu data/raw/ va dung chi muc FAISS + BM25
+python scripts/make_splits.py && python scripts/eda.py
+python scripts/build_index.py --config configs/e8_max_tokens.yaml --batch-size 256
+
+# 3. Danh gia truy hoi, sinh tren dev/covered va kiem thu test (--allow-test)
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode retrieval --split covered
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode e2e --split dev
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode e2e --split test --allow-test
+
+# 4. Xuat bang LaTeX, bieu do, khoang tin cay bootstrap va bien dich bao cao PDF
+python scripts/make_tables.py --best-exp-id E8_max_tokens && python scripts/analyze_results.py
+cd report && tectonic -X compile main.tex --outdir build
+\end{lstlisting}
+
+\subsection{Hướng dẫn chạy bản trình diễn Gradio}
+
+Ứng dụng trình diễn mặc định nạp cấu hình \texttt{configs/e8\_max\_tokens.yaml} theo hai cách:
+\begin{enumerate}
+    \item \textbf{Trên Google Colab:} mở trực tiếp sổ tay \href{https://colab.research.google.com/github/PhongNguyenTrung/law-chatbot/blob/main/notebooks/05_demo_colab.ipynb}{\texttt{notebooks/05\_demo\_colab.ipynb}} với GPU T4 hoặc L4 và chạy tuần tự các ô; sổ tay tự động nạp chỉ mục FAISS + BM25 từ Google Drive (hoặc tải \texttt{Dataset.zip} và dựng mới), in kết quả 5 câu hỏi mẫu và khởi chạy giao diện Gradio.
+    \item \textbf{Qua dòng lệnh:} chạy đầy đủ RAG trên GPU bằng \texttt{python app/gradio\_app.py --config configs/e8\_max\_tokens.yaml --share}, hoặc kiểm tra nhanh tầng truy hồi trên CPU bằng cờ \texttt{--retrieval-only} với \texttt{configs/e3a\_bm25\_only.yaml}.
+\end{enumerate}
+
+Giao diện hiển thị câu trả lời, thời gian xử lý, danh sách số hiệu văn bản đối chiếu và nguyên văn từng điều khoản nguồn có đánh dấu từ khoá trùng khớp với câu hỏi (Hình~\ref{fig:gradio_demo}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{gradio_demo.png}
+    \caption{Giao diện bản trình diễn Gradio với cấu hình E8 (ảnh chụp thử nghiệm ban đầu trên GPU T4 trước khi chuyển kiểu dữ liệu về \texttt{float16}; trên GPU L4, E8 phản hồi trung bình 20,3 giây/câu trên tập \texttt{test}).}
+    \label{fig:gradio_demo}
+\end{figure}

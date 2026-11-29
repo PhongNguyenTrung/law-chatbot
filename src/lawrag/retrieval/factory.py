@@ -75,7 +75,13 @@ def load_retriever_for_config(
             raise FileNotFoundError(
                 f"BM25 index not found at {bdir}. Run `python scripts/build_index.py --config <cfg>` first."
             )
-        bm25_idx = BM25Index.load(bdir)
+        bmeta = BM25Index.read_meta(bdir)
+        can_share = (
+            dense_idx is not None
+            and bmeta.get("chunks_fingerprint") == dense_idx.chunks_fingerprint
+            and bmeta.get("n_chunks") == len(dense_idx.chunks)
+        )
+        bm25_idx = BM25Index.load(bdir, shared_chunks=dense_idx.chunks if can_share else None)
         provenance["bm25_dir"] = bdir.name
         provenance["bm25_version"] = BM25_VERSION
         provenance.setdefault("n_chunks", len(bm25_idx.chunks))

@@ -61,7 +61,8 @@ def main() -> None:
     if needs_bm25:
         bdir = bm25_dir_for_config(cfg, paths.artifacts)
         skip_bm25 = False
-        if (bdir / "bm25_meta.json").exists() and (bdir / "chunks.jsonl").exists():
+        has_bm25_payload = (bdir / "bm25s_data" / "vocab.index.json").exists() or (bdir / "bm25_py.pkl").exists()
+        if (bdir / "bm25_meta.json").exists() and (bdir / "chunks.jsonl").exists() and has_bm25_payload:
             old_fp = json.loads((bdir / "bm25_meta.json").read_text(encoding="utf-8")).get("chunks_fingerprint")
             if old_fp == fp:
                 print(f"BM25 index already exists at {bdir} and matches these chunks")
