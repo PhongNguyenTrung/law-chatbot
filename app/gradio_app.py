@@ -35,7 +35,7 @@ from lawrag.config import PROJECT_ROOT, get_paths
 from lawrag.generation.context import deduplicate_chunks, strip_inline_chunk_prefix
 from lawrag.pipeline import CitationItem, RAGPipeline, RAGResponse
 
-DEFAULT_DEMO_CONFIG = PROJECT_ROOT / "configs" / "e9_context_integration.yaml"
+DEFAULT_DEMO_CONFIG = PROJECT_ROOT / "configs" / "e8_max_tokens.yaml"
 
 # Curated demonstration questions authored directly from statutes in the legal corpus
 # (plus 1 out-of-corpus question to showcase grounded transparency without hallucination).

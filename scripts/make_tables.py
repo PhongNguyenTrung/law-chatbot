@@ -146,7 +146,7 @@ def build_generation_table(results_dir: Path, split: str = "dev") -> str:
     return "\n".join(lines)
 
 
-def build_final_test_table(results_dir: Path, best_exp_id: str = "E9_context_integration") -> str:
+def build_final_test_table(results_dir: Path, best_exp_id: str = "E8_max_tokens") -> str:
     """Build LaTeX `booktabs` table comparing Baseline (E0, E0b) vs Best System on frozen `test` (200)."""
     candidates = [
         ("E0_baseline", "E0 (Baseline gốc)"),
@@ -261,7 +261,7 @@ def generate_all_tables(
     results_dir: Path,
     tables_dir: Path,
     figures_dir: Path | None = None,
-    best_exp_id: str = "E9_context_integration",
+    best_exp_id: str = "E8_max_tokens",
 ) -> list[Path]:
     tables_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
@@ -294,7 +294,7 @@ def main() -> None:
     ap.add_argument("--results-dir", type=str, default=None)
     ap.add_argument("--tables-dir", type=str, default=str(PROJECT_ROOT / "report" / "tables"))
     ap.add_argument("--figures-dir", type=str, default=str(PROJECT_ROOT / "report" / "figures"))
-    ap.add_argument("--best-exp-id", type=str, default="E9_context_integration")
+    ap.add_argument("--best-exp-id", type=str, default="E8_max_tokens")
     args = ap.parse_args()
 
     rdir = Path(args.results_dir) if args.results_dir else get_paths().results

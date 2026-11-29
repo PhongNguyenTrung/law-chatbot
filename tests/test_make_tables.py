@@ -45,7 +45,7 @@ def test_generate_all_tables_with_partial_and_complete_summaries(tmp_path: Path)
         json.dumps({"summary": {"Cosine_Similarity": 0.50, "Jaccard_Similarity": 0.10, "Token_Overlap": 0.42, "BLEU_Score": 0.07, "ROUGE_L": 0.13, "avg_pred_words": 880.0}}),
         encoding="utf-8",
     )
-    (rdir / "E9_context_integration_test_summary.json").write_text(
+    (rdir / "E8_max_tokens_test_summary.json").write_text(
         json.dumps({"summary": {"Cosine_Similarity": 0.77, "Jaccard_Similarity": 0.30, "Token_Overlap": 0.55, "BLEU_Score": 0.31, "ROUGE_L": 0.35, "avg_pred_words": 335.0}}),
         encoding="utf-8",
     )
