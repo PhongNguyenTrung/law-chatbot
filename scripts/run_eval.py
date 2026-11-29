@@ -11,9 +11,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import os
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 from lawrag.config import get_paths
+from lawrag.data.res import load_split
 from lawrag.eval.runner import evaluate_e2e, evaluate_retrieval, load_experiment_config
 from lawrag.generation.llm import HuggingFaceGenerator
 from lawrag.retrieval.factory import load_retriever_for_config
@@ -54,11 +59,27 @@ def main() -> None:
             provenance=provenance,
         )
     else:
+        # Pre-retrieve split queries and offload retrieval GPU encoders before loading the LLM
+        sp_df = load_split(args.split)
+        q_cache = {str(q): retriever.retrieve(str(q), top_k) for q in sp_df["question"].tolist()}
+        if retriever.dense_index is not None:
+            retriever.dense_index._encoder = None
+        if retriever.reranker is not None:
+            retriever.reranker._model = None
+        gc.collect()
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:
+            pass
+
         llm = HuggingFaceGenerator.from_config(cfg["generation"])
         summary = evaluate_e2e(
             exp_id=exp_id,
             split_name=args.split,
-            retrieve_fn=retriever.retrieve,
+            retrieve_fn=lambda q, k: q_cache[q] if (k == top_k and q in q_cache) else retriever.retrieve(q, k),
             generate_fn=llm.generate_one,
             top_k=top_k,
             results_dir=paths.results,
