@@ -150,7 +150,7 @@ flowchart LR
 - Khai báo 2 cấu hình để minh bạch lỗi `return_full_text=True` của `Baseline.ipynb`: **E0** (`configs/e0_baseline.yaml` — giữ nguyên hành vi gốc trả về cả prompt) và **E0b** (`configs/e0b_baseline_clean.yaml` — chỉ lấy phần token sinh mới).
 - Đã viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
 
-### Giai đoạn 3 — Cải thiện retrieval (đánh giá nhanh bằng Hit@k, không cần LLM)
+### Giai đoạn 3 — Cải thiện retrieval (đánh giá nhanh bằng Hit@k, không cần LLM) ✅ (25/11 — Code & Notebook sẵn sàng; đã có benchmark BM25 local)
 | ID | Thay đổi | Kỳ vọng |
 |---|---|---|
 | E1 | Giữ nguyên case/xuống dòng + metadata + chunk theo Điều | Chunk có nghĩa trọn vẹn, không bị cắt khi embed |

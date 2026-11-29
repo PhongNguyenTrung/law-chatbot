@@ -1,0 +1,19 @@
+# E3a: Sparse BM25 only (Vietnamese pyvi tokenizer + preserved slash codes + structural chunks)
+experiment_id: E3a_bm25_only
+seed: 42
+
+chunking:
+  method: legal_structure
+  max_words: 200
+  overlap_words: 25
+  add_prefix: true
+
+retrieval:
+  method: bm25
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  bm25_use_pyvi: true
+  top_k: 5
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert

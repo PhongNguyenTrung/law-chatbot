@@ -30,13 +30,13 @@ Phân tích dữ liệu (EDA) ở Giai đoạn 1 chỉ ra 3 lỗi nghiêm trọn
 ## Decision
 
 Chúng tôi thiết kế bộ chia đoạn theo cấu trúc văn bản pháp luật (`src/lawrag/chunking/legal_structure.py`) gồm 3 bước:
-1. **Khôi phục dòng bị ngắt cứng (Line Unwrapping):** Nối các dòng bị ngắt giữa câu chữ thường (`[a-zà-ỹ]\n[a-zà-ỹ]`), nhưng bảo toàn dấu xuống dòng trước các đề mục pháp lý (`Phần`, `Chương`, `Mục`, `Điều \d+`, khoản đánh số `1.`, `2.`, điểm `a)`, `b)`). Giữ nguyên chữ hoa/thường để bảo toàn số hiệu văn bản và tên riêng.
+1. **Khôi phục dòng bị ngắt cứng (Line Unwrapping):** Nối các dòng bị ngắt giữa câu (`[a-zà-ỹ,;]\n` theo sau bởi chữ thường hoặc tên riêng viết hoa giữa câu như `Online Banking`), nhưng bảo toàn dấu xuống dòng trước các đề mục pháp lý (`Phần`, `Chương`, `Mục`, `Điều \d+`, `Căn cứ`, khoản đánh số `1.`, `2.`, số La Mã `I.`, điểm `a)`, `b)`). Giữ nguyên chữ hoa/thường để bảo toàn số hiệu văn bản và tên riêng.
 2. **Tách theo đơn vị Điều / Khoản:**
    * Mỗi **Điều** là một đơn vị chunk chuẩn.
-   * Nếu một Điều dài quá ngưỡng `max_words` (ví dụ 250–350 từ, tuỳ theo chiều dài tối đa của mô hình embedding), tách tiếp theo từng **Khoản** bên trong Điều đó, đồng thời giữ lại câu dẫn đầu của Điều.
+   * Nếu một Điều dài quá ngưỡng `max_words = 200` (`overlap_words = 25`, đảm bảo vừa khít cửa sổ 256 subword tokens của PhoBERT), tách tiếp theo từng **Khoản** bên trong Điều đó, đồng thời lặp lại câu dẫn đầu (`Điều X. ...`) cho các chunk con của Điều đó (không lặp dòng đầu với `Phần mở đầu` hay văn bản không có Điều).
    * Với 26,66% văn bản hành chính không chia theo "Điều" (như Thông báo, Công văn, Kế hoạch), chia theo các mục số La Mã (`I.`, `II.`) hoặc đoạn văn theo ngưỡng độ dài.
 3. **Gắn Contextual Prefix vào đầu mỗi chunk:**
-   Mỗi chunk đều được gắn dòng tiêu đề chuẩn hoá ở đầu nội dung và trong metadata:
+   Mỗi chunk đều được gắn dòng tiêu đề chuẩn hoá ở đầu nội dung và trong metadata (kèm `(năm <year>)` khi số hiệu khuyết năm ban hành như `595/QĐ-BHXH`):
    `[Văn bản: <doc_id> | <Tên/Trích yếu văn bản> | <Chương/Điều>]`
 
 ---

@@ -1,0 +1,32 @@
+# E5: Hybrid RRF + Cross-Encoder Reranker + Year-Verified Corpus-derived DocID Metadata Boost
+experiment_id: E5_doc_boost
+seed: 42
+
+chunking:
+  method: legal_structure
+  max_words: 200
+  overlap_words: 25
+  add_prefix: true
+
+retrieval:
+  method: hybrid_rerank
+  embedding_model: bkai-foundation-models/vietnamese-bi-encoder
+  metric: ip
+  normalize_embeddings: true
+  word_segment_dense: true
+  bm25_k1: 1.5
+  bm25_b: 0.75
+  bm25_use_pyvi: true
+  dense_weight: 1.0
+  bm25_weight: 1.0
+  rrf_k: 60
+  candidate_k: 50
+  doc_boost: 0.015
+  rerank_doc_boost: 1.5
+  reranker_model: BAAI/bge-reranker-v2-m3
+  reranker_batch_size: 32
+  reranker_max_length: 512
+  top_k: 5
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert

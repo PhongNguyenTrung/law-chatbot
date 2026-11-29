@@ -1,0 +1,20 @@
+# E2b: Structural legal chunking + BAAI/bge-m3 (multilingual XLM-R SentencePiece -> no pyvi underscores + Cosine/IP)
+experiment_id: E2b_bgem3
+seed: 42
+
+chunking:
+  method: legal_structure
+  max_words: 200
+  overlap_words: 25
+  add_prefix: true
+
+retrieval:
+  method: dense
+  embedding_model: BAAI/bge-m3
+  metric: ip
+  normalize_embeddings: true
+  word_segment_dense: false
+  top_k: 5
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert
