@@ -20,7 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from lawrag.chunking.fixed_size import Chunk
-from lawrag.retrieval.doc_filter import extract_query_doc_hints
+from lawrag.retrieval.doc_filter import build_law_title_entries_from_chunks, extract_query_doc_hints
 
 _SIMPLE_WORD_RE = re.compile(r"\w+", re.UNICODE)
 
@@ -150,6 +150,7 @@ class HybridRetriever:
         self._last_head_cache: tuple[str, list[tuple[Chunk, float]]] | None = None
 
         self._chunks_by_doc: dict[str, list[Chunk]] = {}
+        self._fallback_law_entries: tuple[tuple[str, str, int], ...] = ()
         if self.doc_boost > 0.0:
             source_chunks = (
                 self.dense_index.chunks
@@ -159,6 +160,8 @@ class HybridRetriever:
             for c in source_chunks:
                 for key in dict.fromkeys(k for k in (c.doc_id, c.header_id) if k):
                     self._chunks_by_doc.setdefault(key, []).append(c)
+            if self.corpus_dir is None or not Path(self.corpus_dir).exists():
+                self._fallback_law_entries = build_law_title_entries_from_chunks(self._chunks_by_doc)
 
     def _stage1(self, query: str, fetch_k: int) -> list[tuple[Chunk, float]]:
         q_dense = query.lower() if self.lowercase_query else query
@@ -191,7 +194,11 @@ class HybridRetriever:
             return self._last_head_cache[1]
 
         candidates = self._stage1(query, fetch_k=self.candidate_k)
-        doc_hints = extract_query_doc_hints(query, corpus_dir=self.corpus_dir) if self.doc_boost > 0.0 else {}
+        doc_hints = (
+            extract_query_doc_hints(query, corpus_dir=self.corpus_dir, fallback_entries=self._fallback_law_entries)
+            if self.doc_boost > 0.0
+            else {}
+        )
 
         if doc_hints:
             candidates = boost_by_doc_id(

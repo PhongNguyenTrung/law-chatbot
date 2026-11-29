@@ -78,15 +78,20 @@ class RAGPipeline:
             corpus_dir=corpus_dir,
         )
         top_k = int(cfg["retrieval"].get("top_k", 5))
+        prov = dict(provenance)
         gen_fn = None
         if load_llm and "generation" in cfg:
             llm = HuggingFaceGenerator.from_config(cfg["generation"])
             gen_fn = llm.generate_one
+            prov["generator_model"] = cfg["generation"]["model_id"]
+            prov["context_mode"] = cfg["generation"].get("context_mode", "raw")
+        else:
+            prov["generator_model"] = None
         return cls(
             retrieve_fn=retriever.retrieve,
             generate_fn=gen_fn,
             top_k=top_k,
-            provenance=provenance,
+            provenance=prov,
         )
 
     def retrieve(self, question: str, top_k: int | None = None) -> list[tuple[Chunk, float]]:

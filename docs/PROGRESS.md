@@ -55,9 +55,9 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Pipeline thống nhất (`src/lawrag/pipeline.py` dùng chung cho CLI, Notebook và Gradio Demo Phase 5), kiểm thử tự động chuỗi đổi đúng 1 biến giữa `E6 -> E7 -> E8 -> E9` (`tests/test_phase4_generation.py`, **79/79 unit tests pass**) và tạo notebook Colab [`notebooks/04_generation_ablation.ipynb`](../notebooks/04_generation_ablation.ipynb).
 - [ ] Chạy [`notebooks/04_generation_ablation.ipynb`](../notebooks/04_generation_ablation.ipynb) trên Colab GPU L4 cho `dev` (100 câu) & `covered` (69 câu), sau đó mở khoá `--allow-test` chạy chốt 1 lần duy nhất trên **Test (200 câu)** và **Covered Test (6 câu)**.
 
-### Giai đoạn 5 — Demo (2.0 điểm) (27/11) ⏳
-- [ ] Ứng dụng giao diện **Gradio** (`app/gradio_app.py`) hiển thị câu trả lời, căn cứ pháp lý và các đoạn văn bản truy hồi được.
-- [ ] Notebook Demo chạy 1-click trên Colab.
+### Giai đoạn 5 — Demo (2.0 điểm) (26/11) ✅ (Code Gradio & Notebook 1-click sẵn sàng; chờ chạy thử trên Colab GPU)
+- [x] Ứng dụng giao diện **Gradio** (`app/gradio_app.py` kế thừa `RAGPipeline`, tương thích Gradio 4.x/5.x, hiển thị câu trả lời, thời gian phản hồi, thẻ đóng/mở căn cứ pháp lý HTML-safe kèm tô sáng từ khoá và 9 câu hỏi mẫu bao quát cả trong kho lẫn kiểm tra chống ảo giác ngoài kho; hỗ trợ cả `--retrieval-only` trên CPU).
+- [x] Notebook Demo chạy 1-click trên Colab (`notebooks/05_demo_colab.ipynb`: tự động nạp chỉ mục dựng sẵn trên Google Drive, in trình diễn 5 câu hỏi mẫu ngay trong output notebook và mở giao diện Web Gradio `share=True`) kèm unit tests (`tests/test_phase5_demo.py`).
 
 ### Giai đoạn 6 — Hoàn thiện Báo cáo LaTeX (5.0 điểm) (28/11 – 29/11) ⏳
 - [ ] Script tự động xuất bảng LaTeX từ `results/*.csv` (`scripts/make_tables.py`).

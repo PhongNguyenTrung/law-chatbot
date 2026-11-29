@@ -169,7 +169,7 @@ flowchart LR
 
 Mỗi thí nghiệm **chỉ đổi 1 yếu tố**, lưu CSV vào `results/`, tổng hợp thành bảng ablation + biểu đồ.
 
-### Giai đoạn 5 — Demo (2đ)
+### Giai đoạn 5 — Demo (2đ) ✅ (26/11 — `app/gradio_app.py` & `notebooks/05_demo_colab.ipynb` sẵn sàng)
 - Notebook Colab "chạy một lần là xong" (tải index đã build sẵn từ Drive) + giao diện **Gradio**: hiển thị câu trả lời, nguồn trích dẫn (tên VB, Điều), các đoạn ngữ cảnh.
 - Bộ 5–10 câu hỏi mẫu (trong RES + ngoài RES).
 
