@@ -188,12 +188,16 @@ def test_build_gradio_blocks_reflects_actual_model_and_has_unindented_header(mon
     monkeypatch.setitem(sys.modules, "gradio", fake_gr)
 
     build_gradio_blocks(pipe, config_label="E5b", retrieval_only=False)
-    assert recorded_markdown[0].startswith("# ⚖️ LawRAG")
-    assert "Qwen/Qwen1.5-1.8B" in recorded_markdown[0]
+    joined_md = "\n".join(recorded_markdown)
+    assert any(m.startswith("# Tra cứu & Giải đáp Pháp luật Tiếng Việt") for m in recorded_markdown)
+    assert "Qwen/Qwen1.5-1.8B" in joined_md
+    # Ensure zero AI-slop decorative emojis in the UI chrome
+    for banned_emoji in ("⚖️", "🔍", "📝", "📚", "⚠️", "🚀", "✨"):
+        assert banned_emoji not in joined_md
 
     recorded_markdown.clear()
     build_gradio_blocks(pipe, config_label="E3a", retrieval_only=True)
-    assert "Tắt (--retrieval-only)" in recorded_markdown[0]
+    assert any("Tắt (--retrieval-only)" in m for m in recorded_markdown)
 
 
 def test_all_colab_notebooks_have_valid_python_syntax():

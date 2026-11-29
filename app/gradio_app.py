@@ -117,6 +117,219 @@ _QUERY_TERM_RE = re.compile(
 )
 
 
+LAWRAG_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap');
+
+:root {
+  --lr-bg: #f7f6f2;
+  --lr-surface: #ffffff;
+  --lr-surface-alt: #f1efe9;
+  --lr-ink: #18181b;
+  --lr-ink-secondary: #52525b;
+  --lr-ink-muted: #71717a;
+  --lr-border: #d6d3cb;
+  --lr-border-strong: #a8a29e;
+  --lr-accent: #1e3a5f;
+  --lr-seal: #7f1d1d;
+  --lr-mark-bg: #fef3c7;
+  --lr-mark-border: #d97706;
+}
+
+.dark {
+  --lr-bg: #141413;
+  --lr-surface: #1c1b19;
+  --lr-surface-alt: #252421;
+  --lr-ink: #eceae4;
+  --lr-ink-secondary: #b5b0a6;
+  --lr-ink-muted: #8c867c;
+  --lr-border: #33312d;
+  --lr-border-strong: #4a4740;
+  --lr-accent: #93c5fd;
+  --lr-seal: #fca5a5;
+  --lr-mark-bg: rgba(217, 119, 6, 0.28);
+  --lr-mark-border: #f59e0b;
+}
+
+.gradio-container {
+  background: var(--lr-bg) !important;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  color: var(--lr-ink) !important;
+  max-width: 1260px !important;
+}
+
+.lr-masthead {
+  border-top: 3px solid var(--lr-seal);
+  border-bottom: 1px solid var(--lr-border);
+  padding: 14px 2px 12px 2px;
+  margin-bottom: 14px;
+}
+
+.lr-masthead p, .lr-masthead h1 {
+  margin: 0 !important;
+}
+
+.lr-masthead h1 {
+  font-family: 'Newsreader', Georgia, serif !important;
+  font-size: 1.65rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  color: var(--lr-ink) !important;
+  line-height: 1.25 !important;
+  margin-bottom: 6px !important;
+}
+
+.lr-section-heading {
+  font-size: 0.74rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--lr-ink-secondary) !important;
+  border-bottom: 1px solid var(--lr-border);
+  padding-bottom: 6px;
+  margin: 12px 0 8px 0 !important;
+}
+
+.lr-status-strip {
+  background: var(--lr-surface-alt);
+  border: 1px solid var(--lr-border);
+  border-radius: 3px;
+  padding: 8px 12px !important;
+  font-size: 0.84rem !important;
+  color: var(--lr-ink-secondary) !important;
+}
+
+.lr-status-strip p {
+  margin: 0 !important;
+}
+
+.lr-status-strip code, .lr-masthead code {
+  font-family: 'IBM Plex Mono', monospace !important;
+  font-size: 0.8rem !important;
+  background: var(--lr-surface) !important;
+  border: 1px solid var(--lr-border) !important;
+  border-radius: 2px !important;
+  padding: 1px 5px !important;
+}
+
+.lr-answer-sheet {
+  background: var(--lr-surface);
+  border: 1px solid var(--lr-border);
+  border-left: 3px solid var(--lr-accent);
+  border-radius: 2px;
+  padding: 16px 20px !important;
+  font-size: 0.96rem !important;
+  line-height: 1.75 !important;
+  color: var(--lr-ink) !important;
+  min-height: 120px;
+}
+
+.lr-empty-box {
+  padding: 14px 16px;
+  border: 1px dashed var(--lr-border-strong);
+  border-radius: 2px;
+  color: var(--lr-ink-muted);
+  font-size: 0.88rem;
+  background: var(--lr-surface);
+}
+
+details.lr-clause {
+  margin-bottom: 8px;
+  border: 1px solid var(--lr-border);
+  border-radius: 2px;
+  background: var(--lr-surface);
+}
+
+details.lr-clause > summary {
+  cursor: pointer;
+  padding: 9px 14px;
+  background: var(--lr-surface-alt);
+  color: var(--lr-ink);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 0.86rem;
+  list-style: none;
+}
+
+details.lr-clause > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lr-rank {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--lr-seal);
+  min-width: 24px;
+}
+
+.lr-docid {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--lr-accent);
+}
+
+.lr-meta-sep {
+  color: var(--lr-ink-secondary);
+  font-size: 0.82rem;
+}
+
+.lr-score {
+  margin-left: auto;
+  font-family: 'IBM Plex Mono', monospace;
+  color: var(--lr-ink-muted);
+  font-size: 0.78rem;
+}
+
+.lr-clause-body {
+  padding: 13px 16px 15px 16px;
+  border-top: 1px solid var(--lr-border);
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.76;
+  color: var(--lr-ink);
+}
+
+.lr-clause-hdr {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 0.76rem;
+  color: var(--lr-ink-muted);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--lr-border);
+}
+
+mark.lr-mark {
+  background: var(--lr-mark-bg);
+  color: inherit;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--lr-mark-border);
+  border-radius: 1px;
+}
+
+button.primary {
+  background: var(--lr-accent) !important;
+  border: 1px solid var(--lr-accent) !important;
+  color: #ffffff !important;
+  border-radius: 3px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.dark button.primary {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+}
+
+button.secondary {
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+"""
+
+
 def highlight_query_terms_html(raw_text: str, query: str, max_terms: int = 12) -> str:
     """Match non-stopword query terms on raw text FIRST, then HTML-escape each slice safely.
 
@@ -140,10 +353,7 @@ def highlight_query_terms_html(raw_text: str, query: str, max_terms: int = 12) -
     last = 0
     for m in pat.finditer(text_norm):
         out_parts.append(html.escape(text_norm[last : m.start()]))
-        out_parts.append(
-            f'<mark style="background:#fef08a;color:#1e293b;padding:0 2px;border-radius:3px;">'
-            f"{html.escape(m.group(0))}</mark>"
-        )
+        out_parts.append(f'<mark class="lr-mark">{html.escape(m.group(0))}</mark>')
         last = m.end()
     out_parts.append(html.escape(text_norm[last:]))
     return "".join(out_parts).replace("\n", "<br>")
@@ -160,48 +370,44 @@ def format_status_banner(citations: list[CitationItem], latency_sec: float, retr
     mode_tag = "Chỉ truy hồi ngữ cảnh (CPU)" if retrieval_only else "Đầu-cuối RAG + LLM (< 4B)"
     latency_vi = f"{latency_sec:.2f}".replace(".", ",")
     return (
-        f"**Chế độ:** {mode_tag} &nbsp;|&nbsp; "
-        f"**Thời gian phản hồi:** `{latency_vi}s` &nbsp;|&nbsp; "
-        f"**Văn bản tham chiếu ({len(seen_docs)}):** {docs_str}"
+        f"Chế độ: **{mode_tag}** &nbsp;·&nbsp; "
+        f"Thời gian: `{latency_vi}s` &nbsp;·&nbsp; "
+        f"Văn bản đối chiếu ({len(seen_docs)}): {docs_str}"
     )
 
 
 def render_citations_html(citations: list[CitationItem], query: str = "") -> str:
-    """Render retrieved `CitationItem` objects as clean, collapsible HTML `<details>` cards."""
+    """Render retrieved `CitationItem` objects as clean statutory dossier `<details>` items."""
     if not citations:
-        return (
-            '<div style="padding:14px;border:1px solid #e2e8f0;border-radius:8px;color:#64748b;">'
-            "Chưa có đoạn văn bản pháp luật nào được truy hồi."
-            "</div>"
-        )
+        return '<div class="lr-empty-box">Chưa có đoạn văn bản pháp luật nào được truy hồi.</div>'
 
     cards: list[str] = []
     for item in citations:
         open_attr = " open" if item.rank <= 2 else ""
         doc_badge = html.escape(item.doc_id or "Không rõ số hiệu")
-        yr_badge = (
-            f'<span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:999px;font-size:12px;">Năm {item.year}</span>'
-            if item.year
-            else ""
-        )
-        sec_badge = (
-            f'<span style="background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:999px;font-size:12px;">{html.escape(item.section)}</span>'
-            if item.section
+        meta_parts: list[str] = []
+        if item.year:
+            meta_parts.append(f"Năm {item.year}")
+        if item.section:
+            meta_parts.append(html.escape(item.section))
+        meta_html = (
+            f'<span class="lr-meta-sep">{" · ".join(meta_parts)}</span>'
+            if meta_parts
             else ""
         )
         score_vi = f"{item.score:.4f}".replace(".", ",")
         hdr_escaped = html.escape(item.header)
         body_html = highlight_query_terms_html(item.body, query)
         cards.append(
-            f'<details{open_attr} style="margin-bottom:10px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;overflow:hidden;">'
-            f'<summary style="cursor:pointer;padding:10px 14px;background:#f8fafc;font-weight:600;color:#0f172a;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">'
-            f'<span style="background:#1d4ed8;color:#ffffff;padding:2px 8px;border-radius:6px;font-size:12px;">#{item.rank}</span>'
-            f'<span style="color:#1e40af;font-family:monospace;font-size:13px;">{doc_badge}</span>'
-            f"{yr_badge}{sec_badge}"
-            f'<span style="margin-left:auto;color:#64748b;font-size:12px;font-weight:400;">Điểm: {score_vi}</span>'
+            f'<details{open_attr} class="lr-clause">'
+            f"<summary>"
+            f'<span class="lr-rank">{item.rank:02d}.</span>'
+            f'<span class="lr-docid">{doc_badge}</span>'
+            f"{meta_html}"
+            f'<span class="lr-score">Điểm xếp hạng: {score_vi}</span>'
             f"</summary>"
-            f'<div style="padding:12px 16px;border-top:1px solid #e2e8f0;font-size:14px;line-height:1.65;color:#1e293b;">'
-            f'<div style="font-size:12px;color:#475569;margin-bottom:8px;font-style:italic;">{hdr_escaped}</div>'
+            f'<div class="lr-clause-body">'
+            f'<div class="lr-clause-hdr">{hdr_escaped}</div>'
             f"<div>{body_html}</div>"
             f"</div>"
             f"</details>"
@@ -243,7 +449,7 @@ def run_demo_query(
     q = str(question or "").strip()
     if not q:
         return (
-            "⚠️ Vui lòng nhập câu hỏi pháp luật hoặc chọn một câu hỏi mẫu bên dưới.",
+            "Vui lòng nhập câu hỏi pháp luật hoặc chọn một câu hỏi tham khảo bên dưới.",
             "*(Chưa có câu hỏi)*",
             render_citations_html([]),
         )
@@ -257,7 +463,7 @@ def run_demo_query(
         status_md = format_status_banner(citations, elapsed, retrieval_only=True)
         ans_md = (
             "*(Đang chạy ở chế độ `--retrieval-only` không nạp LLM. "
-            "Xem danh sách các điều khoản pháp luật truy hồi được ở khung bên phải/bên dưới.)*"
+            "Xem danh sách các điều khoản pháp luật truy hồi được ở phần bên dưới.)*"
         )
         return status_md, ans_md, render_citations_html(citations, query=q)
 
@@ -268,10 +474,10 @@ def run_demo_query(
 
 def build_gradio_blocks(
     pipeline: RAGPipeline,
-    config_label: str = "E9_context_integration",
+    config_label: str = "E8_max_tokens",
     retrieval_only: bool = False,
 ):
-    """Construct a Gradio `Blocks` interface compatible with both Gradio 4.x and Gradio 5.x."""
+    """Construct an editorial Vietnamese legal reference `Blocks` interface (Gradio 4.x/5.x/6.x)."""
     import gradio as gr
 
     prov = pipeline.provenance
@@ -285,58 +491,75 @@ def build_gradio_blocks(
         gen_model = prov.get("generator_model") or "LLM (< 4B)"
         gen_desc = f"{gen_model} (< 4B tham số)"
 
-    blocks_kwargs: dict = {"title": "LawRAG — Hỏi đáp Pháp luật Tiếng Việt"}
-    if "theme" in inspect.signature(gr.Blocks.__init__).parameters:
-        blocks_kwargs["theme"] = gr.themes.Soft()
+    init_params = inspect.signature(gr.Blocks.__init__).parameters
+    blocks_kwargs: dict = {"title": "Tra cứu & Giải đáp Pháp luật Tiếng Việt"}
+    if "theme" in init_params:
+        theme_cls = getattr(gr.themes, "Base", getattr(gr.themes, "Soft", None))
+        if theme_cls is not None:
+            blocks_kwargs["theme"] = theme_cls()
+    if "css" in init_params:
+        blocks_kwargs["css"] = LAWRAG_CSS
 
     header_md = (
-        "# ⚖️ LawRAG — Hệ thống Hỏi đáp Pháp luật Tiếng Việt\n"
-        f"**Cấu hình:** `{config_label}` &nbsp;·&nbsp; **Truy hồi:** `{ret_desc}` ({n_chunks_vi} đoạn văn bản) "
-        f"&nbsp;·&nbsp; **Reranker:** `{reranker_desc}` &nbsp;·&nbsp; **Mô hình sinh:** `{gen_desc}`"
+        "# Tra cứu & Giải đáp Pháp luật Tiếng Việt\n"
+        f"Cấu hình: `{config_label}` &nbsp;·&nbsp; Kho ngữ liệu: `{n_chunks_vi}` điều khoản "
+        f"&nbsp;·&nbsp; Truy hồi: `{ret_desc}` &nbsp;·&nbsp; Xếp hạng lại: `{reranker_desc}` "
+        f"&nbsp;·&nbsp; Mô hình sinh: `{gen_desc}`"
     )
 
     with gr.Blocks(**blocks_kwargs) as demo:
-        gr.Markdown(header_md)
+        gr.HTML(value=f"<style>{LAWRAG_CSS}</style>")
+        gr.Markdown(header_md, elem_classes=["lr-masthead"])
 
         with gr.Row():
             with gr.Column(scale=5):
+                gr.Markdown("PHIẾU TRA CỨU", elem_classes=["lr-section-heading"])
                 question_box = gr.Textbox(
-                    label="Câu hỏi pháp luật",
-                    placeholder="Ví dụ: Ngạch Kiểm soát viên ngân hàng yêu cầu tiêu chuẩn gì theo Thông tư 14/2022/TT-NHNN?",
-                    lines=3,
+                    label="Nội dung câu hỏi pháp lý",
+                    placeholder="Nhập câu hỏi hoặc số hiệu văn bản (ví dụ: tiêu chuẩn ngạch Kiểm soát viên ngân hàng theo Thông tư 14/2022/TT-NHNN)...",
+                    lines=4,
+                )
+                top_k_slider = gr.Slider(
+                    minimum=1,
+                    maximum=10,
+                    value=int(pipeline.top_k),
+                    step=1,
+                    label="Số điều khoản đối chiếu (top-k)",
                 )
                 with gr.Row():
-                    top_k_slider = gr.Slider(
-                        minimum=1,
-                        maximum=10,
-                        value=int(pipeline.top_k),
-                        step=1,
-                        label="Số đoạn văn bản truy hồi (top-k)",
-                    )
-                with gr.Row():
-                    submit_btn = gr.Button("🔍 Tra cứu & Giải đáp", variant="primary")
-                    clear_btn = gr.Button("Xoá", variant="secondary")
+                    submit_btn = gr.Button("Tra cứu văn bản", variant="primary")
+                    clear_btn = gr.Button("Làm mới", variant="secondary")
 
                 gr.Examples(
                     examples=DEMO_EXAMPLES,
                     inputs=[question_box, top_k_slider],
-                    label="Bộ câu hỏi mẫu (nhấp để điền nhanh — bao gồm cả câu trong kho và kiểm tra ngoài kho)",
+                    label="Câu hỏi đối chiếu tham khảo",
                 )
 
             with gr.Column(scale=7):
-                status_out = gr.Markdown(value="*Sẵn sàng nhận câu hỏi.*")
-                gr.Markdown("### 📝 Câu trả lời tư vấn")
-                answer_out = gr.Markdown(
-                    value="Nhập câu hỏi hoặc chọn một ví dụ ở cột trái rồi nhấn **Tra cứu & Giải đáp**."
+                status_out = gr.Markdown(
+                    value="Trạng thái: Sẵn sàng tra cứu trên kho văn bản quy phạm pháp luật.",
+                    elem_classes=["lr-status-strip"],
                 )
-                gr.Markdown("### 📚 Căn cứ pháp lý & Đoạn văn bản truy hồi")
+                gr.Markdown("NỘI DUNG GIẢI ĐÁP", elem_classes=["lr-section-heading"])
+                answer_out = gr.Markdown(
+                    value="Nhập câu hỏi pháp lý hoặc chọn một câu hỏi tham khảo ở cột trái rồi nhấn **Tra cứu văn bản**.",
+                    elem_classes=["lr-answer-sheet"],
+                )
+                gr.Markdown("ĐIỀU KHOẢN ĐỐI CHIẾU NGUYÊN VĂN", elem_classes=["lr-section-heading"])
                 citations_out = gr.HTML(value=render_citations_html([]))
 
         def _on_submit(q: str, k: int) -> tuple[str, str, str]:
             return run_demo_query(pipeline, q, top_k=int(k), retrieval_only=retrieval_only)
 
         def _on_clear() -> tuple[str, int, str, str, str]:
-            return "", int(pipeline.top_k), "*Sẵn sàng nhận câu hỏi.*", "", render_citations_html([])
+            return (
+                "",
+                int(pipeline.top_k),
+                "Trạng thái: Sẵn sàng tra cứu trên kho văn bản quy phạm pháp luật.",
+                "Nhập câu hỏi pháp lý hoặc chọn một câu hỏi tham khảo ở cột trái rồi nhấn **Tra cứu văn bản**.",
+                render_citations_html([]),
+            )
 
         submit_btn.click(
             fn=_on_submit,
