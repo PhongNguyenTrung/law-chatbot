@@ -1,0 +1,36 @@
+# E0b: Baseline retrieval & model, but with return_new_tokens_only=true (fixes prompt echo bug)
+experiment_id: E0b_baseline_clean_output
+seed: 42
+
+chunking:
+  method: fixed_char
+  chunk_size: 2000
+  chunk_overlap: 50
+  lowercase: true
+  strip_newlines: true
+
+retrieval:
+  method: dense
+  embedding_model: keepitreal/vietnamese-sbert
+  top_k: 5
+
+generation:
+  model_id: Qwen/Qwen1.5-1.8B
+  use_chat_template: false
+  prompt_style: baseline
+  return_new_tokens_only: true
+  # What Baseline.ipynb actually ran (see lawrag/generation/llm.py, scripts/check_baseline_generation.py):
+  # the transformers text-generation pipeline default config, because the `max_new_tokens=256`
+  # passed to llm.generate() and the model_kwargs temperature/max_length are both ignored.
+  max_new_tokens: 256
+  do_sample: true
+  temperature: 0.7
+  top_k: 50
+  top_p: 1.0
+  dtype: float32
+
+evaluation:
+  metric_embedding_model: keepitreal/vietnamese-sbert
+  splits:
+    dev: 100
+    test: 200

@@ -27,10 +27,16 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] **Đóng băng tập đánh giá `eval_v2`** (`configs/eval_v2.json`, git tag `eval-v2`; thay `eval_v1` trước E0 vì còn sót nhãn cắt cụt `72/2025/QH`, `47/2010/QH`; 4 tập không đổi, chỉ nhãn đổi): mã băm nhãn RES + danh sách qid của `dev`/`test`/`covered`/`covered_test`; `tests/test_eval_freeze.py` báo lỗi nếu thay đổi. `tests/test_system_boundary.py` chặn code hệ thống đọc RES. Thống kê thiết kế tính trên 2.545 câu không thuộc `test` (đáp án trung bình 351,0 từ, 79,33% > 200 từ, 64,60% mở đầu "Căn cứ/Theo").
 - [x] Xuất 3 biểu đồ PDF vào `report/figures/` và hoàn thành mục 2 của báo cáo (`report/sections/02_du_lieu.tex`).
 
-### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (22/11) ⏳
-- [ ] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10 theo số hiệu văn bản).
-- [ ] Cài đặt runner lưu log chuẩn hóa kèm metadata cấu hình/git commit (`lawrag/eval/runner.py`).
-- [ ] Chạy tái lập Baseline gốc (**E0**) trên tập `dev` (100 câu) và lưu kết quả.
+### Giai đoạn 2 — Tái lập Baseline & Khung đánh giá (21/11) ✅ (Code & Report sẵn sàng; chờ chạy GPU trên Colab)
+- [x] Cài đặt module đánh giá truy hồi (`lawrag/eval/retrieval_metrics.py`: Hit@1, Hit@5, Hit@10, MRR@10, Recall@k theo số hiệu văn bản chuẩn hoá).
+- [x] Cài đặt bộ chia đoạn Baseline (`lawrag/chunking/fixed_size.py`): chép lại thuật toán `RecursiveCharacterTextSplitter` của LangChain (giữ dấu phân tách ở đầu mảnh, không chuẩn hoá NFC). Đối chiếu trên toàn bộ 16.440 tệp trong `Dataset.zip`: trùng khớp LangChain ở mọi tệp, ra đúng 176.506 chunk như `Baseline.ipynb` (`scripts/baseline_stats.py`). Thư mục `export_1` giải nén trên macOS chỉ có 16.439 tệp vì `khôngsố.txt` và `Khôngsố.txt` trùng tên khi không phân biệt hoa thường; Colab (Linux) có đủ 16.440 tệp.
+- [x] Cài đặt FAISS Dense Index tối ưu (`lawrag/index/dense_faiss.py`: chỉ embed 1 lần thay vì lặp 2 lần như `Baseline.ipynb`, hỗ trợ lưu shard checkpoint `.npy` lên Drive để tự động resume).
+- [x] Cài đặt LLM wrapper & Prompt (`lawrag/generation/llm.py`, `prompts.py`) và phát hiện lỗi rò rỉ prompt của Baseline (`return_full_text=True`); tách thành 2 cấu hình `configs/e0_baseline.yaml` và `configs/e0b_baseline_clean.yaml`.
+- [x] Cài đặt runner lưu log chuẩn hóa kèm checkpoint từng câu hỏi & git commit (`lawrag/eval/runner.py`, `scripts/build_index.py`, `scripts/run_eval.py`).
+- [x] Sửa theo review PR #2: bỏ cắt prompt ở 3.072 token; Hit@k/MRR@k chế độ truy hồi tính trên k văn bản khác nhau (lấy thêm chunk khi cần); chế độ E2E đổi tên thành `ctx_Hit@k`/`ctx_MRR@k` (văn bản của 5 chunk đưa vào LLM) và chỉ lấy trung bình trên câu có nhãn; luôn kiểm tra `match_citation` khi chấm; checkpoint ghi nguyên tử kèm mã băm cấu hình; tên thư mục index có `CHUNKER_VERSION`.
+- [x] Sửa theo review PR #2 (lần 3): xác định cấu hình sinh thật của Baseline bằng cách chạy lại đúng `transformers` 4.57.1 và `langchain-huggingface` 1.0.1 (`scripts/check_baseline_generation.py`). `max_new_tokens=256` truyền vào `llm.generate` và `temperature=0`, `max_length=1024` trong `model_kwargs` đều bị bỏ qua; pipeline dùng mặc định của nó: tối đa 256 token mới, lấy mẫu `temperature=0.7`, `top_k=50`, fp32. E0/E0b đặt đúng các giá trị này và seed `42 + qid` cho từng câu; với cùng trạng thái RNG, `HuggingFaceGenerator` cho đầu ra trùng pipeline transformers (5/5 seed). Thêm dấu vân tay chunk cho shard/index, đưa nguồn gốc index vào mã băm checkpoint, tách `prompt_style` khỏi `use_chat_template`.
+- [x] Tạo notebook Colab [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) và viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
+- [ ] Chạy [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb) trên Colab GPU L4 để điền số thực nghiệm E0 & E0b vào bảng dưới.
 
 ### Giai đoạn 3 — Cải thiện Retrieval (23/11 – 24/11) ⏳
 - [ ] **E1**: Làm sạch văn bản (nối dòng bị ngắt cứng), trích xuất metadata số hiệu văn bản từ tên file/nội dung, chia đoạn theo cấu trúc **Điều / Khoản** kèm prefix tiêu đề văn bản.

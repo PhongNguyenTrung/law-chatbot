@@ -145,9 +145,10 @@ flowchart LR
 - Tập đo Hit@k/MRR@k cho Retrieval: `res_covered.csv` (**69 câu**, loại các câu thuộc `test`) dùng để tinh chỉnh; `res_covered_test.csv` (**6 câu** thuộc `test`) đóng băng, chỉ báo cáo cuối cùng cùng `test`. `dev` (100 câu) và `test` (200 câu) dùng cho đánh giá End-to-End QA.
 - **Đóng băng `eval_v2` trước E0**: nhãn RES và 4 tập được cố định ở `configs/eval_v2.json` (tag `eval-v2`; `eval_v1` bị thay trước E0). Code hệ thống không đọc RES; bảng tên luật → số hiệu cho E5 tạo từ kho văn bản. Thống kê thiết kế (độ dài, văn phong) lấy từ 2.545 câu không thuộc `test`.
 
-### Giai đoạn 2 — Tái lập baseline & khung đánh giá
-- Port metrics **nguyên văn** từ baseline vào `eval/metrics.py`; thêm retrieval metrics (Hit@k, MRR, Recall@k theo số hiệu VB).
-- Chạy baseline đúng cấu hình gốc trên dev/test → **E0**. Ghi lại cả bản "baseline + skip_prompt" để minh bạch.
+### Giai đoạn 2 — Tái lập baseline & khung đánh giá ✅ (21/11 — Code & Mục 3 Báo cáo hoàn tất)
+- Đã cài đặt đầy đủ: `lawrag/eval/retrieval_metrics.py` (Hit@k, MRR@k, Recall@k), `lawrag/chunking/fixed_size.py`, `lawrag/index/dense_faiss.py` (loại bỏ lỗi embed 2 lần của Baseline và hỗ trợ shard checkpoint), `lawrag/generation/llm.py` & `prompts.py`, `lawrag/eval/runner.py` (checkpoint từng câu hỏi), CLI `scripts/build_index.py` & `scripts/run_eval.py`, và notebook [`notebooks/02_baseline_repro.ipynb`](../notebooks/02_baseline_repro.ipynb).
+- Khai báo 2 cấu hình để minh bạch lỗi `return_full_text=True` của `Baseline.ipynb`: **E0** (`configs/e0_baseline.yaml` — giữ nguyên hành vi gốc trả về cả prompt) và **E0b** (`configs/e0b_baseline_clean.yaml` — chỉ lấy phần token sinh mới).
+- Đã viết hoàn chỉnh Mục 3 của báo cáo LaTeX (`report/sections/03_baseline.tex`).
 
 ### Giai đoạn 3 — Cải thiện retrieval (đánh giá nhanh bằng Hit@k, không cần LLM)
 | ID | Thay đổi | Kỳ vọng |
