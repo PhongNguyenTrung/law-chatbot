@@ -159,7 +159,7 @@ flowchart LR
 | E4 | Reranker top‑50 → top‑k (k ∈ {3,5,8}) | Tăng precision ngữ cảnh |
 | E5 | Nhận diện số hiệu VB trong câu hỏi → lọc/boost | Tăng mạnh với câu hỏi nêu tên văn bản |
 
-### Giai đoạn 4 — Cải thiện generation & tích hợp ngữ cảnh
+### Giai đoạn 4 — Cải thiện generation & tích hợp ngữ cảnh ✅ (25/11 — Code, Configs E6–E9, `pipeline.py` & Notebook sẵn sàng)
 | ID | Thay đổi | Kỳ vọng |
 |---|---|---|
 | E6 | Instruct LLM + chat template + chỉ lấy phần sinh mới | Câu trả lời sạch, đúng ngữ cảnh |

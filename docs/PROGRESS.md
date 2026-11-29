@@ -47,12 +47,13 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 - [x] Factory thống nhất (`src/lawrag/retrieval/factory.py`), cập nhật `scripts/build_index.py` & `scripts/run_eval.py`, **72/72 unit tests pass**, và tạo notebook Colab [`notebooks/03_retrieval_ablation.ipynb`](../notebooks/03_retrieval_ablation.ipynb).
 - [ ] Chạy [`notebooks/03_retrieval_ablation.ipynb`](../notebooks/03_retrieval_ablation.ipynb) trên Colab GPU L4 để điền đầy đủ kết quả E1 → E5 vào bảng dưới.
 
-### Giai đoạn 4 — Cải thiện Generation & Tích hợp ngữ cảnh (25/11 – 26/11) ⏳
-- [ ] **E6**: Thay LLM base (`Qwen1.5-1.8B`) bằng Instruct LLM < 4B (`Qwen2.5-3B-Instruct`), dùng đúng chat template và tách bỏ phần prompt khỏi câu trả lời.
-- [ ] **E7**: Thiết kế Prompt theo văn phong pháp lý chuẩn của RES (*"Căn cứ tại ... quy định như sau:"*).
-- [ ] **E8**: Tinh chỉnh `max_new_tokens` (512–1024) để tránh phạt độ dài (BLEU brevity penalty & ROUGE-L recall).
-- [ ] **E9**: Sắp xếp & định dạng ngữ cảnh kèm nhãn nguồn `[Văn bản X - Điều Y]`.
-- [ ] Chạy đánh giá chốt trên tập **Test (200 câu)** cho E0 và cấu hình tốt nhất.
+### Giai đoạn 4 — Cải thiện Generation & Tích hợp ngữ cảnh (25/11) ✅ (Code, Configs E6–E9 & Notebook sẵn sàng; chờ chạy GPU Colab)
+- [x] **E6**: Thay LLM base (`Qwen/Qwen1.5-1.8B`) bằng Instruct LLM `< 4B` (`Qwen/Qwen2.5-3B-Instruct` — 3,09B tham số, có chốt kiểm tra `< 4.000.000.000` tham số lúc nạp mô hình), dùng chat template, giải mã tất định (`do_sample: false`), tự thích ứng `bf16_or_fp16` (L4/T4/CPU) và tách bỏ phần prompt khỏi câu trả lời (`configs/e6_instruct_llm.yaml`).
+- [x] **E7**: Thiết kế Prompt theo văn phong pháp lý chuẩn (*"Căn cứ theo ... quy định về ... như sau:"*, dựa trên thống kê 2.545 câu không thuộc `test`), xử lý trung thực trường hợp văn bản mới chưa có trong kho để không bịa số hiệu giả (`configs/e7_legal_prompt.yaml`).
+- [x] **E8**: Mở rộng `max_new_tokens` từ `256` lên `768` bám phân bố độ dài đáp án không thuộc `test` (trung bình 351,0 từ, phân vị 90 là 579,6 từ) để gỡ phạt độ dài của BLEU & ROUGE-L recall (`configs/e8_max_tokens.yaml`).
+- [x] **E9**: Module tích hợp ngữ cảnh (`src/lawrag/generation/context.py`, `configs/e9_context_integration.yaml`): loại bỏ tiêu đề `[Văn bản: ...]` lặp kép, khử đoạn trùng cùng tệp (`Jaccard >= 0,85`) và sắp xếp *Lost-in-the-Middle* (`[rank1, rank3, ..., rank4, rank2]`).
+- [x] Pipeline thống nhất (`src/lawrag/pipeline.py` dùng chung cho CLI, Notebook và Gradio Demo Phase 5), kiểm thử tự động chuỗi đổi đúng 1 biến giữa `E6 -> E7 -> E8 -> E9` (`tests/test_phase4_generation.py`, **79/79 unit tests pass**) và tạo notebook Colab [`notebooks/04_generation_ablation.ipynb`](../notebooks/04_generation_ablation.ipynb).
+- [ ] Chạy [`notebooks/04_generation_ablation.ipynb`](../notebooks/04_generation_ablation.ipynb) trên Colab GPU L4 cho `dev` (100 câu) & `covered` (69 câu), sau đó mở khoá `--allow-test` chạy chốt 1 lần duy nhất trên **Test (200 câu)** và **Covered Test (6 câu)**.
 
 ### Giai đoạn 5 — Demo (2.0 điểm) (27/11) ⏳
 - [ ] Ứng dụng giao diện **Gradio** (`app/gradio_app.py`) hiển thị câu trả lời, căn cứ pháp lý và các đoạn văn bản truy hồi được.
@@ -86,8 +87,10 @@ Tài liệu này là nơi cập nhật trực tiếp tiến độ từng ngày, 
 
 | Mã TN | Tập | Retrieval | LLM (< 4B) | Prompt / Max tokens | Cosine | Jaccard | Overlap | BLEU | ROUGE-L |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
-| **E0** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline / 256 | — | — | — | — | — |
-| **E6** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Baseline + chat tpl / 256 | — | — | — | — | — |
+| **E0** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline (`full_text`) / 256 | — | — | — | — | — |
+| **E0b** | dev (100) | Baseline | `Qwen1.5-1.8B` | Baseline (`new_tokens`) / 256 | — | — | — | — | — |
+| **E5b** | dev (100) | Best Retrieval (E5) | `Qwen1.5-1.8B` | Baseline (`new_tokens`) / 256 | — | — | — | — | — |
+| **E6** | dev (100) | Best Retrieval (E5) | `Qwen2.5-3B-Instruct` | Baseline + chat tpl / 256 | — | — | — | — | — |
 | **E7** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 256 | — | — | — | — | — |
 | **E8** | dev (100) | Best Retrieval | `Qwen2.5-3B-Instruct` | Pháp lý "Căn cứ..." / 768 | — | — | — | — | — |
 | **E9** | dev (100) | Best + Context fmt | `Qwen2.5-3B-Instruct` | Pháp lý + nhãn nguồn / 768 | — | — | — | — | — |
