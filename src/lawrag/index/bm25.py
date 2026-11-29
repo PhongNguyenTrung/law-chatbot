@@ -26,6 +26,11 @@ from pathlib import Path
 import numpy as np
 from tqdm import tqdm
 
+# Prevent `bm25s` (`bm25s/selection.py`) from initializing JAX on CUDA when Colab has `jax` pre-installed:
+# otherwise JAX XLA pre-allocates 75% (~16.5 GiB on L4) of GPU VRAM at `import bm25s` time!
+os.environ.setdefault("JAX_PLATFORMS", "cpu")
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import get_paths
 from lawrag.data.corpus import extract_doc_numbers
