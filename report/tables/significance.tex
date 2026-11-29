@@ -1,0 +1,34 @@
+% Bảng sinh tự động bởi scripts/analyze_results.py — không sửa tay
+\begin{table}[H]
+\centering
+\caption{Chênh lệch trung bình ghép cặp và khoảng tin cậy 95\% (bootstrap, 10.000 lần lấy mẫu lại) của hệ thống trước trừ hệ thống sau. Cột Thắng/thua đếm số câu hệ thống trước cao hơn/thấp hơn theo MRR@10 (Phần A) và ROUGE-L (Phần B). In đậm: khoảng tin cậy không chứa 0.}
+\label{tab:significance}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrlll}
+\toprule
+\multicolumn{6}{l}{\emph{Phần A: tầng truy hồi trên \texttt{covered} (69 câu)}} \\
+\midrule
+\textbf{So sánh} & & \textbf{Thắng/thua} & \textbf{Hit@1} & \textbf{Hit@5} & \textbf{MRR@10} \\
+\midrule
+E1 $-$ E0 & & 35/4 & \textbf{+0,1304 [0,0435; 0,2174]} & \textbf{+0,3043 [0,1884; 0,4203]} & \textbf{+0,2009 [0,1240; 0,2818]} \\
+E2a $-$ E1 & & 32/21 & \textbf{+0,1449 [0,0145; 0,2754]} & +0,1304 [$-$0,0145; 0,2754] & \textbf{+0,1447 [0,0277; 0,2599]} \\
+E3a $-$ E2a & & 19/19 & +0,0145 [$-$0,1159; 0,1449] & $-$0,0870 [$-$0,2319; 0,0580] & $-$0,0222 [$-$0,1377; 0,0911] \\
+E3 $-$ E2a & & 22/12 & +0,0145 [$-$0,0870; 0,1304] & +0,0580 [$-$0,0580; 0,1739] & +0,0495 [$-$0,0339; 0,1338] \\
+E4 $-$ E3 & & 28/5 & \textbf{+0,2029 [0,0870; 0,3188]} & \textbf{+0,1594 [0,0725; 0,2609]} & \textbf{+0,1824 [0,1041; 0,2634]} \\
+E5 $-$ E4 & & 0/0 & 0,0000 [0,0000; 0,0000] & 0,0000 [0,0000; 0,0000] & 0,0000 [0,0000; 0,0000] \\
+\midrule
+\multicolumn{6}{l}{\emph{Phần B: câu trả lời đầu-cuối}} \\
+\midrule
+\textbf{So sánh} & \textbf{Tập} & \textbf{Thắng/thua} & \textbf{Cosine} & \textbf{BLEU} & \textbf{ROUGE-L} \\
+\midrule
+E8 $-$ E0 & \texttt{test} & 195/5 & \textbf{+0,0472 [0,0345; 0,0603]} & \textbf{+0,1787 [0,1588; 0,1986]} & \textbf{+0,1281 [0,1182; 0,1390]} \\
+E8 $-$ E0b & \texttt{test} & 162/38 & \textbf{+0,1432 [0,1207; 0,1662]} & \textbf{+0,1667 [0,1477; 0,1856]} & \textbf{+0,0700 [0,0580; 0,0825]} \\
+E5b $-$ E0b & \texttt{dev} & 51/48 & 0,0000 [$-$0,0432; 0,0434] & $-$0,0068 [$-$0,0298; 0,0168] & $-$0,0043 [$-$0,0249; 0,0165] \\
+E5b $-$ E0b & \texttt{covered} & 40/29 & \textbf{+0,0715 [0,0196; 0,1249]} & +0,0139 [$-$0,0151; 0,0440] & \textbf{+0,0494 [0,0211; 0,0795]} \\
+E8 $-$ E7 & \texttt{dev} & 60/27 & \textbf{+0,0121 [0,0078; 0,0167]} & \textbf{+0,0752 [0,0538; 0,0972]} & \textbf{+0,0133 [0,0068; 0,0201]} \\
+E8 $-$ E9 & \texttt{dev} & 47/52 & \textbf{+0,0179 [0,0022; 0,0351]} & +0,0062 [$-$0,0129; 0,0261] & +0,0020 [$-$0,0070; 0,0113] \\
+E8 $-$ E9 & \texttt{covered} & 40/29 & +0,0115 [$-$0,0123; 0,0422] & +0,0189 [$-$0,0288; 0,0682] & +0,0258 [$-$0,0091; 0,0636] \\
+\bottomrule
+\end{tabular}
+\end{table}

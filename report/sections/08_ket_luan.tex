@@ -1,0 +1,22 @@
+\section{Kết luận và hạn chế}
+\label{sec:conclusion}
+
+\subsection{Kết luận}
+
+Chúng tôi xây dựng hệ thống RAG cho câu hỏi pháp luật tiếng Việt với mô hình sinh 3,09 tỷ tham số. Trên 200 câu của tập kiểm thử, chạy một lần sau khi chốt cấu hình trên \texttt{dev}, hệ thống cao hơn Baseline ở Cosine (0,7225 so với 0,6753), Jaccard, BLEU (0,2874 so với 0,1087) và ROUGE-L (0,2113 so với 0,0832). Khoảng tin cậy bootstrap 95\% của các chênh lệch này đều không chứa 0. Token Overlap là độ đo duy nhất Baseline cao hơn, do lỗi chép lại \emph{prompt} vào câu trả lời.
+
+Ở tầng truy hồi, hai thay đổi có tác dụng rõ nhất là chia đoạn theo Điều và Khoản kèm tiêu đề nguồn, và xếp hạng lại bằng Cross-Encoder. Trên 69 câu có văn bản đích trong kho, hai bước này đưa Hit@5 từ 15,94\% lên 81,16\%. Đổi mô hình vector cũng có tác dụng ở Hit@1 và MRR@10. Kết hợp BM25 qua RRF và ưu tiên số hiệu văn bản không tạo khác biệt đo được trên tập này. Ở tầng sinh, mô hình tinh chỉnh theo chỉ dẫn, \emph{prompt} theo văn phong pháp lý và ngân sách 768 token cùng nâng điểm trên \texttt{dev}. Sắp xếp lại ngữ cảnh (E9) không cải thiện thêm.
+
+\subsection{Hạn chế}
+
+\paragraph{Độ phủ của kho.} Chỉ 2,73\% câu hỏi của \texttt{RES} có văn bản đích trong kho. Trên \texttt{dev}, thay tầng truy hồi mà giữ mô hình sinh Baseline (E5b so với E0b) không làm thay đổi kết quả. Vì vậy mức tăng trên \texttt{dev} và \texttt{test} chủ yếu phản ánh mô hình sinh, \emph{prompt} và độ dài câu trả lời, chứ không phản ánh chất lượng truy hồi. Tác dụng của tầng truy hồi chỉ đo được trên \texttt{covered}.
+
+\paragraph{Giới hạn của độ đo từ vựng.} Bốn trong năm độ đo đếm từ trùng với đáp án chuẩn. Chúng thưởng cho câu trả lời đúng văn phong và đủ dài, kể cả khi nội dung sai. Câu \texttt{qid = 1357} sai về nội dung vẫn đạt BLEU 0,2400. Hai câu \texttt{qid = 106} và \texttt{1984} dẫn sai văn bản căn cứ vẫn đạt ROUGE-L trên 0,8. Ngược lại, câu trả lời từ chối đúng ở \texttt{qid = 464} chỉ đạt ROUGE-L 0,1182. Mức tăng BLEU và Token Overlap từ E7 lên E8 một phần đến từ việc câu trả lời dài hơn.
+
+\paragraph{Cỡ mẫu nhỏ.} Tập \texttt{covered} có 69 câu và \texttt{covered\_test} chỉ có 6 câu, đến từ 15 văn bản. Nhiều chênh lệch giữa các cấu hình truy hồi liền kề có khoảng tin cậy chứa 0. Kết quả 6/6 câu trên \texttt{covered\_test} không đủ để kết luận về hiệu năng chung.
+
+\paragraph{Phạm vi đánh giá.} Mỗi cấu hình chỉ chạy một lần. Chúng tôi không có đánh giá của người có chuyên môn pháp luật. Phép kiểm tra bám ngữ cảnh ở Mục~\ref{subsec:citation_support} chỉ xét số hiệu văn bản, không xét tên luật, số Điều hay nội dung.
+
+\subsection{Hướng phát triển}
+
+Bổ sung vào kho các văn bản ngân hàng và tín dụng ban hành năm 2024--2025 là cách trực tiếp nhất để cải thiện câu trả lời trên \texttt{RES}, vì đây là nhóm văn bản được hỏi nhiều nhất. Về truy hồi, có thể trích quan hệ thay thế và hết hiệu lực giữa các văn bản để hạ hạng văn bản cũ, mở rộng truy vấn sang thuật ngữ pháp lý tương đương, và chọn 5 đoạn ngữ cảnh sao cho phủ nhiều văn bản hơn. Về đánh giá, nên bổ sung một độ đo kiểm tra căn cứ pháp lý (đúng văn bản, đúng Điều) và một mẫu nhỏ được người có chuyên môn chấm.
