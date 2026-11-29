@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import multiprocessing as mp
 import os
 import re
 import unicodedata
@@ -21,6 +22,9 @@ import warnings
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+
+import numpy as np
+from tqdm import tqdm
 
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import get_paths
@@ -73,16 +77,21 @@ def _word_segment_chunk_batch(texts: list[str]) -> list[str]:
 
 
 def word_segment_vi_batch(texts: list[str]) -> list[str]:
-    """Word-segment a list of texts, using multiprocessing when `texts` is a large corpus shard."""
-    if _get_pyvi() is None or len(texts) < 2000:
+    """Word-segment a list of texts, using `spawn` multiprocessing when `texts` is a large corpus shard."""
+    if _PYVI_TOKENIZE is False or len(texts) < 2000:
+        return [word_segment_vi(t) for t in texts]
+    import importlib.util
+
+    if importlib.util.find_spec("pyvi") is None:
         return [word_segment_vi(t) for t in texts]
     n_workers = min(os.cpu_count() or 2, 8)
     if n_workers <= 1:
         return [word_segment_vi(t) for t in texts]
-    batch_sz = max(500, (len(texts) + n_workers * 4 - 1) // (n_workers * 4))
+    batch_sz = 2000
     batches = [texts[i : i + batch_sz] for i in range(0, len(texts), batch_sz)]
     out: list[str] = []
-    with ProcessPoolExecutor(max_workers=n_workers) as pool:
+    ctx = mp.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx) as pool:
         for part in pool.map(_word_segment_chunk_batch, batches):
             out.extend(part)
     return out
@@ -116,8 +125,43 @@ def tokenize_vi_legal(text: str, use_pyvi: bool = True) -> list[str]:
     return tokens
 
 
+def _has_pyvi() -> bool:
+    import importlib.util
+
+    return _PYVI_TOKENIZE is not False and importlib.util.find_spec("pyvi") is not None
+
+
 def _tokenize_batch_pyvi(texts: list[str]) -> list[list[str]]:
     return [tokenize_vi_legal(t, use_pyvi=True) for t in texts]
+
+
+def _build_bm25s_tokenized(texts: list[str], use_pyvi: bool) -> tuple[list[np.ndarray], dict[str, int]]:
+    """Tokenize `texts` straight into compact `int32` ID arrays (`< 500 MB` RAM for 682k chunks vs `~10 GB` strings)."""
+    vocab: dict[str, int] = {}
+    doc_ids: list[np.ndarray] = []
+    show_bar = len(texts) >= 4000
+
+    if not use_pyvi or not _has_pyvi() or len(texts) < 4000:
+        for t in tqdm(texts, desc="BM25 tokenize", disable=not show_bar):
+            toks = tokenize_vi_legal(t, use_pyvi=use_pyvi)
+            doc_ids.append(np.asarray([vocab.setdefault(w, len(vocab)) for w in toks], dtype=np.int32))
+        return doc_ids, vocab
+
+    n_workers = min(os.cpu_count() or 2, 8)
+    batch_sz = 2000
+    batches = [texts[i : i + batch_sz] for i in range(0, len(texts), batch_sz)]
+    if n_workers <= 1:
+        for batch in tqdm(batches, desc="BM25 tokenize", disable=not show_bar):
+            for toks in _tokenize_batch_pyvi(batch):
+                doc_ids.append(np.asarray([vocab.setdefault(w, len(vocab)) for w in toks], dtype=np.int32))
+        return doc_ids, vocab
+
+    ctx = mp.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx) as pool:
+        for part in tqdm(pool.map(_tokenize_batch_pyvi, batches), total=len(batches), desc="BM25 tokenize"):
+            for toks in part:
+                doc_ids.append(np.asarray([vocab.setdefault(w, len(vocab)) for w in toks], dtype=np.int32))
+    return doc_ids, vocab
 
 
 class BM25Index:
@@ -137,15 +181,16 @@ class BM25Index:
         self._avgdl: float = 0.0
 
     def _tokenize_corpus(self, texts: list[str]) -> list[list[str]]:
-        if not self.use_pyvi or _get_pyvi() is None or len(texts) < 4000:
+        if not self.use_pyvi or not _has_pyvi() or len(texts) < 4000:
             return [tokenize_vi_legal(t, use_pyvi=self.use_pyvi) for t in texts]
         n_workers = min(os.cpu_count() or 2, 8)
         if n_workers <= 1:
             return [tokenize_vi_legal(t, use_pyvi=True) for t in texts]
-        batch_sz = max(500, (len(texts) + n_workers * 4 - 1) // (n_workers * 4))
+        batch_sz = 2000
         batches = [texts[i : i + batch_sz] for i in range(0, len(texts), batch_sz)]
         out: list[list[str]] = []
-        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+        ctx = mp.get_context("spawn")
+        with ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx) as pool:
             for part in pool.map(_tokenize_batch_pyvi, batches):
                 out.extend(part)
         return out
@@ -155,16 +200,22 @@ class BM25Index:
             raise ValueError("Cannot build BM25Index from empty chunk list.")
         self.chunks = list(chunks)
         self.chunks_fingerprint = chunks_fingerprint(self.chunks)
-        tokenized = self._tokenize_corpus([c.text for c in self.chunks])
+        texts = [c.text for c in self.chunks]
 
         try:
             import bm25s
+            from bm25s.tokenization import Tokenized
 
+            doc_ids, vocab = _build_bm25s_tokenized(texts, use_pyvi=self.use_pyvi)
+            del texts
             retriever = bm25s.BM25(k1=self.k1, b=self.b)
-            retriever.index(tokenized, show_progress=False)
+            retriever.index(Tokenized(ids=doc_ids, vocab=vocab), show_progress=len(self.chunks) >= 4000)
+            del doc_ids, vocab
             self._bm25s_retriever = retriever
             self._backend = "bm25s"
         except ImportError:
+            tokenized = self._tokenize_corpus(texts)
+            del texts
             self._build_python_index(tokenized)
             self._backend = "python"
 
@@ -223,17 +274,7 @@ class BM25Index:
     def save(self, index_dir: str | Path) -> Path:
         out = Path(index_dir)
         out.mkdir(parents=True, exist_ok=True)
-        meta = {
-            "bm25_version": BM25_VERSION,
-            "backend": self._backend,
-            "k1": self.k1,
-            "b": self.b,
-            "use_pyvi": self.use_pyvi,
-            "n_chunks": len(self.chunks),
-            "chunks_fingerprint": self.chunks_fingerprint,
-        }
-        (out / "bm25_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        with (out / "chunks.jsonl").open("w", encoding="utf-8") as f:
+        with (out / "chunks.jsonl").open("w", encoding="utf-8", buffering=8 * 1024 * 1024) as f:
             for c in self.chunks:
                 f.write(json.dumps(c.to_dict(), ensure_ascii=False) + "\n")
         if self._backend == "bm25s" and self._bm25s_retriever is not None:
@@ -246,18 +287,38 @@ class BM25Index:
                     {"postings": self._postings, "idf": self._idf, "doc_lens": self._doc_lens, "avgdl": self._avgdl},
                     f,
                 )
+        meta = {
+            "bm25_version": BM25_VERSION,
+            "backend": self._backend,
+            "k1": self.k1,
+            "b": self.b,
+            "use_pyvi": self.use_pyvi,
+            "n_chunks": len(self.chunks),
+            "chunks_fingerprint": self.chunks_fingerprint,
+        }
+        tmp_meta = out / "bm25_meta.json.tmp"
+        tmp_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp_meta, out / "bm25_meta.json")
         return out
 
+    @staticmethod
+    def read_meta(index_dir: str | Path) -> dict:
+        p = Path(index_dir) / "bm25_meta.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
     @classmethod
-    def load(cls, index_dir: str | Path) -> "BM25Index":
+    def load(cls, index_dir: str | Path, shared_chunks: list[Chunk] | None = None) -> "BM25Index":
         p = Path(index_dir)
         meta = json.loads((p / "bm25_meta.json").read_text(encoding="utf-8"))
         obj = cls(k1=meta.get("k1", 1.5), b=meta.get("b", 0.75), use_pyvi=meta.get("use_pyvi", True))
-        chunks: list[Chunk] = []
-        with (p / "chunks.jsonl").open("r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    chunks.append(Chunk(**json.loads(line)))
+        if shared_chunks is not None and len(shared_chunks) == meta.get("n_chunks", -1):
+            chunks = list(shared_chunks)
+        else:
+            chunks = []
+            with (p / "chunks.jsonl").open("r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        chunks.append(Chunk(**json.loads(line)))
         if len(chunks) != meta.get("n_chunks", len(chunks)):
             raise RuntimeError(f"{p}: chunks.jsonl has {len(chunks)} rows but bm25_meta.json expects {meta.get('n_chunks')}")
         obj.chunks = chunks

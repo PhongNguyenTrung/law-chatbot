@@ -269,3 +269,20 @@ def test_hybrid_stage1_fetches_wider_branch_pool_and_l2_scores_are_monotonic():
     res = dfi.search("q", top_k=2)
     assert res[0][1] == pytest.approx(-2.5) and res[1][1] == pytest.approx(-9.0)
     assert res[0][1] > res[1][1]
+
+
+def test_bm25_shared_chunks_load_skips_jsonl_read(tmp_path: Path):
+    chunks = [
+        Chunk(chunk_id=0, doc_id="14/2022/TT-NHNN", filename="a.txt", text="Thông tư 14/2022/TT-NHNN ngân hàng"),
+        Chunk(chunk_id=1, doc_id="45/2019/QH14", filename="b.txt", text="Bộ luật Lao động 45/2019/QH14"),
+    ]
+    idx = BM25Index(use_pyvi=False).build(chunks, index_dir=tmp_path / "bm25")
+    expected = idx.search("14/2022/TT-NHNN", top_k=2)
+
+    # Remove chunks.jsonl on disk to prove shared_chunks avoids reading it from Drive FUSE
+    (tmp_path / "bm25" / "chunks.jsonl").unlink()
+    reloaded = BM25Index.load(tmp_path / "bm25", shared_chunks=chunks)
+    got = reloaded.search("14/2022/TT-NHNN", top_k=2)
+    assert [(c.chunk_id, round(s, 6)) for c, s in got] == [(c.chunk_id, round(s, 6)) for c, s in expected]
+    assert reloaded.chunks[0] is chunks[0]
+
