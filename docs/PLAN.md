@@ -173,8 +173,9 @@ Mỗi thí nghiệm **chỉ đổi 1 yếu tố**, lưu CSV vào `results/`, t�
 - Notebook Colab "chạy một lần là xong" (tải index đã build sẵn từ Drive) + giao diện **Gradio**: hiển thị câu trả lời, nguồn trích dẫn (tên VB, Điều), các đoạn ngữ cảnh.
 - Bộ 5–10 câu hỏi mẫu (trong RES + ngoài RES).
 
-### Giai đoạn 6 — Báo cáo (5đ)
-Cấu trúc: Giới thiệu → EDA → Baseline & phân tích điểm yếu → Phương pháp (từng cải tiến) → Thí nghiệm (bảng ablation dev/test, số câu đã dùng, retrieval + generation metrics) → Phân tích lỗi (ví dụ đúng/sai) → Hạn chế → Hướng dẫn tái lập.
+### Giai đoạn 6 — Báo cáo (5đ) ✅ (29/11 — Hoàn tất toàn bộ báo cáo PDF & thực nghiệm E0→E9)
+- Đã chạy xong toàn bộ chuỗi thực nghiệm E0 → E9 trên Google Colab GPU L4, chốt hệ thống đứng đầu trên `dev` là **E8 (`configs/e8_max_tokens.yaml`)** và đánh giá 1 lần trên tập đóng băng `test` (200 câu) cùng `covered_test` (6 câu).
+- Xuất tự động 4 bảng `booktabs` và biểu đồ `ablation_progression.pdf` qua `scripts/make_tables.py`; viết hoàn chỉnh toàn bộ 8 mục báo cáo (`00_tom_tat.tex` → `07_huong_dan_chay.tex`), biên dịch sạch `report/build/main.pdf` bằng `tectonic`.
 
 ## 6. Kế hoạch kiểm chứng
 - Mọi kết quả so sánh trên **cùng tập test cố định**, cùng code metric, Cosine dùng cùng một embedding.

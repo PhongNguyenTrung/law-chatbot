@@ -22,7 +22,6 @@ RETRIEVAL_EXPS: list[tuple[str, str, str]] = [
     ("E0_baseline", "E0", "2.000 ký tự, chữ thường + \\texttt{vietnamese-sbert} (L2)"),
     ("E1_legal_chunk", "E1", "Chia theo Điều/Khoản (200 từ) + tiêu đề + \\texttt{vietnamese-sbert} (L2)"),
     ("E2a_bkai_biencoder", "E2a", "Chia theo Điều/Khoản + \\texttt{vietnamese-bi-encoder} (\\texttt{pyvi}, IP)"),
-    ("E2b_bgem3", "E2b", "Chia theo Điều/Khoản + \\texttt{BAAI/bge-m3} (IP)"),
     ("E3a_bm25_only", "E3a", "Chia theo Điều/Khoản + BM25 (\\texttt{bm25s} + \\texttt{pyvi})"),
     ("E3_hybrid_rrf", "E3", "Kết hợp BM25 + \\texttt{vietnamese-bi-encoder} qua RRF"),
     ("E4_hybrid_rerank", "E4", "E3 + Cross-Encoder \\texttt{bge-reranker-v2-m3} (top-50)"),
@@ -41,10 +40,11 @@ GENERATION_EXPS: list[tuple[str, str, str]] = [
 
 
 def fmt_vi_float(val: float | None, decimals: int = 4, bold: bool = False) -> str:
-    """Format a float with a Vietnamese decimal comma (e.g. `0,3478`), or `--` when missing."""
+    """Format a float with Vietnamese dot thousand separators and decimal comma (`0,3478`, `2.386,7`)."""
     if val is None:
         return "--"
-    s = f"{val:.{decimals}f}".replace(".", ",")
+    raw = f"{val:,.{decimals}f}"
+    s = raw.replace(",", "_").replace(".", ",").replace("_", ".")
     return f"\\textbf{{{s}}}" if bold else s
 
 
@@ -65,7 +65,7 @@ def _load_json_summary(path: Path) -> dict | None:
 
 def _best_value(rows: list[dict | None], key: str) -> float | None:
     vals = [float(r[key]) for r in rows if r is not None and key in r and r[key] is not None]
-    return max(vals) if vals else None
+    return max(vals) if len(vals) >= 2 else None
 
 
 def build_retrieval_table(results_dir: Path, split: str = "covered") -> str:
@@ -146,30 +146,13 @@ def build_generation_table(results_dir: Path, split: str = "dev") -> str:
     return "\n".join(lines)
 
 
-def build_final_test_table(results_dir: Path, best_exp_id: str = "E8_max_tokens") -> str:
-    """Build LaTeX `booktabs` table comparing Baseline (E0, E0b) vs Best System on frozen `test` (200)."""
-    candidates = [
-        ("E0_baseline", "E0 (Baseline gốc)"),
-        ("E0b_baseline_clean_output", "E0b (Baseline tách \\emph{prompt})"),
-        (best_exp_id, "Hệ thống đề xuất"),
-    ]
-    summaries = [_load_json_summary(results_dir / f"{eid}_test_summary.json") for eid, _ in candidates]
-    metrics = ("Cosine_Similarity", "Jaccard_Similarity", "Token_Overlap", "BLEU_Score", "ROUGE_L")
+def _render_test_panel_rows(
+    candidates: list[tuple[str, str]],
+    summaries: list[dict | None],
+    metrics: tuple[str, ...],
+) -> list[str]:
     bests = {m: _best_value(summaries, m) for m in metrics}
-
-    lines = [
-        "% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay",
-        "\\begin{table}[H]",
-        "\\centering",
-        "\\caption{So sánh kết quả cuối cùng trên tập kiểm thử đóng băng \\texttt{test} (200 câu hỏi).}",
-        "\\label{tab:final_test}",
-        "\\small",
-        "\\setlength{\\tabcolsep}{4.5pt}",
-        "\\begin{tabularx}{\\textwidth}{>{\\raggedright\\arraybackslash}Xrrrrrr}",
-        "\\toprule",
-        "\\textbf{Hệ thống} & \\textbf{Cosine} & \\textbf{Jaccard} & \\textbf{Overlap} & \\textbf{BLEU} & \\textbf{ROUGE-L} & \\textbf{Từ TB} \\\\",
-        "\\midrule",
-    ]
+    out: list[str] = []
     for (_eid, label), row in zip(candidates, summaries):
         cells = []
         for m in metrics:
@@ -177,17 +160,68 @@ def build_final_test_table(results_dir: Path, best_exp_id: str = "E8_max_tokens"
             is_best = v is not None and bests[m] is not None and abs(v - bests[m]) < 1e-9
             cells.append(fmt_vi_float(v, decimals=4, bold=is_best))
         avg_w = fmt_vi_float(float(row["avg_pred_words"]), decimals=1) if (row is not None and "avg_pred_words" in row) else "--"
-        lines.append(f"{label} & {' & '.join(cells)} & {avg_w} \\\\")
+        out.append(f"{label} & {' & '.join(cells)} & {avg_w} \\\\")
 
-    e0_row, _, best_row = summaries[0], summaries[1], summaries[2]
+    e0_row, e0b_row, best_row = summaries[0], summaries[1], summaries[2]
     if e0_row is not None and best_row is not None:
-        lines.append("\\midrule")
+        out.append("\\midrule")
         deltas = []
         for m in metrics:
             diff = float(best_row[m]) - float(e0_row[m])
             sign = "+" if diff >= 0 else ""
             deltas.append(sign + fmt_vi_float(diff, decimals=4))
-        lines.append(f"Chênh lệch so với E0 & {' & '.join(deltas)} & -- \\\\")
+        out.append(f"Chênh lệch so với E0 & {' & '.join(deltas)} & -- \\\\")
+    if e0b_row is not None and best_row is not None:
+        deltas_b = []
+        for m in metrics:
+            diff = float(best_row[m]) - float(e0b_row[m])
+            sign = "+" if diff >= 0 else ""
+            deltas_b.append(sign + fmt_vi_float(diff, decimals=4))
+        out.append(f"Chênh lệch so với E0b & {' & '.join(deltas_b)} & -- \\\\")
+    return out
+
+
+def build_final_test_table(results_dir: Path, best_exp_id: str = "E8_max_tokens") -> str:
+    """Build LaTeX `booktabs` table comparing Baseline (E0, E0b) vs Best System on frozen `test` (200) & `covered_test` (6)."""
+    short_best = best_exp_id.split("_")[0]
+    candidates = [
+        ("E0_baseline", "E0 (Baseline gốc)"),
+        ("E0b_baseline_clean_output", "E0b (Baseline tách \\emph{prompt})"),
+        (best_exp_id, f"Hệ thống đề xuất ({short_best})"),
+    ]
+    metrics = ("Cosine_Similarity", "Jaccard_Similarity", "Token_Overlap", "BLEU_Score", "ROUGE_L")
+    test_summaries = [_load_json_summary(results_dir / f"{eid}_test_summary.json") for eid, _ in candidates]
+    cov_test_summaries = [_load_json_summary(results_dir / f"{eid}_covered_test_summary.json") for eid, _ in candidates]
+
+    lines = [
+        "% Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay",
+        "\\begin{table}[H]",
+        "\\centering",
+        "\\caption{Kết quả đánh giá trên tập kiểm thử đóng băng \\texttt{test} (200 câu) và tập con có văn bản đích trong kho \\texttt{covered\\_test} (6 câu).}",
+        "\\label{tab:final_test}",
+        "\\small",
+        "\\setlength{\\tabcolsep}{4pt}",
+        "\\begin{tabularx}{\\textwidth}{>{\\raggedright\\arraybackslash}Xrrrrrr}",
+        "\\toprule",
+        "\\textbf{Hệ thống} & \\textbf{Cosine} & \\textbf{Jaccard} & \\textbf{Overlap} & \\textbf{BLEU} & \\textbf{ROUGE-L} & \\textbf{Từ TB} \\\\",
+        "\\midrule",
+        "\\multicolumn{7}{l}{\\emph{Phần A: Toàn bộ tập kiểm thử \\texttt{test} (200 câu hỏi, độ phủ kho 3,03\\%)}} \\\\",
+        "\\midrule",
+    ]
+    lines += _render_test_panel_rows(candidates, test_summaries, metrics)
+
+    if any(r is not None for r in cov_test_summaries):
+        e0_ctx = cov_test_summaries[0].get("ctx_Hit@5") if cov_test_summaries[0] else None
+        best_ctx = cov_test_summaries[2].get("ctx_Hit@5") if cov_test_summaries[2] else None
+        ctx_note = ""
+        if e0_ctx is not None and best_ctx is not None:
+            ctx_note = f"; \\texttt{{ctx\\_Hit@5}}: {fmt_vi_float(e0_ctx * 100, 2)}\\% $\\rightarrow$ {fmt_vi_float(best_ctx * 100, 2)}\\%"
+        lines += [
+            "\\midrule",
+            f"\\multicolumn{{7}}{{l}}{{\\emph{{Phần B: Tập con \\texttt{{covered\\_test}} (6 câu có văn bản trong kho{ctx_note})}}}} \\\\",
+            "\\midrule",
+        ]
+        lines += _render_test_panel_rows(candidates, cov_test_summaries, metrics)
 
     lines += [
         "\\bottomrule",
@@ -239,13 +273,13 @@ def maybe_plot_ablation_figure(results_dir: Path, figures_dir: Path) -> Path | N
         xs = [lbl for lbl, _ in gen_avail]
         for m, lbl_short, marker in (
             ("Cosine_Similarity", "Cosine", "o"),
-            ("Token_Overlap", "Overlap", "s"),
-            ("ROUGE_L", "ROUGE-L", "^"),
+            ("Jaccard_Similarity", "Jaccard", "s"),
             ("BLEU_Score", "BLEU", "D"),
+            ("ROUGE_L", "ROUGE-L", "^"),
         ):
             axes[1].plot(xs, [float(r[m]) for _, r in gen_avail], marker=marker, label=lbl_short)
         axes[1].set_title("(b) Sinh câu trả lời trên tập dev (100 câu)")
-        axes[1].set_ylim(0, 1.05)
+        axes[1].set_ylim(0, 0.9)
         axes[1].grid(True, alpha=0.3)
         axes[1].legend(fontsize=8)
     else:

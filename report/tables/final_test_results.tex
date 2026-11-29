@@ -1,17 +1,31 @@
 % Bảng sinh tự động bởi scripts/make_tables.py — không sửa tay
 \begin{table}[H]
 \centering
-\caption{So sánh kết quả cuối cùng trên tập kiểm thử đóng băng \texttt{test} (200 câu hỏi).}
+\caption{Kết quả đánh giá trên tập kiểm thử đóng băng \texttt{test} (200 câu) và tập con có văn bản đích trong kho \texttt{covered\_test} (6 câu).}
 \label{tab:final_test}
 \small
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4pt}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}Xrrrrrr}
 \toprule
 \textbf{Hệ thống} & \textbf{Cosine} & \textbf{Jaccard} & \textbf{Overlap} & \textbf{BLEU} & \textbf{ROUGE-L} & \textbf{Từ TB} \\
 \midrule
-E0 (Baseline gốc) & -- & -- & -- & -- & -- & -- \\
-E0b (Baseline tách \emph{prompt}) & -- & -- & -- & -- & -- & -- \\
-Hệ thống đề xuất & -- & -- & -- & -- & -- & -- \\
+\multicolumn{7}{l}{\emph{Phần A: Toàn bộ tập kiểm thử \texttt{test} (200 câu hỏi, độ phủ kho 3,03\%)}} \\
+\midrule
+E0 (Baseline gốc) & 0,6753 & 0,1834 & \textbf{0,7483} & 0,1087 & 0,0832 & 2.334,8 \\
+E0b (Baseline tách \emph{prompt}) & 0,5793 & 0,1542 & 0,1737 & 0,1207 & 0,1413 & 154,3 \\
+Hệ thống đề xuất (E8) & \textbf{0,7225} & \textbf{0,2780} & 0,4098 & \textbf{0,2874} & \textbf{0,2113} & 335,4 \\
+\midrule
+Chênh lệch so với E0 & +0,0472 & +0,0946 & -0,3385 & +0,1787 & +0,1281 & -- \\
+Chênh lệch so với E0b & +0,1432 & +0,1238 & +0,2361 & +0,1667 & +0,0700 & -- \\
+\midrule
+\multicolumn{7}{l}{\emph{Phần B: Tập con \texttt{covered\_test} (6 câu có văn bản trong kho; \texttt{ctx\_Hit@5}: 33,33\% $\rightarrow$ 100,00\%)}} \\
+\midrule
+E0 (Baseline gốc) & 0,7521 & 0,2683 & \textbf{0,8563} & 0,1575 & 0,1736 & 2.298,5 \\
+E0b (Baseline tách \emph{prompt}) & 0,5340 & 0,1403 & 0,1706 & 0,0744 & 0,1294 & 138,5 \\
+Hệ thống đề xuất (E8) & \textbf{0,9061} & \textbf{0,4668} & 0,5325 & \textbf{0,4257} & \textbf{0,3890} & 273,7 \\
+\midrule
+Chênh lệch so với E0 & +0,1540 & +0,1985 & -0,3238 & +0,2682 & +0,2154 & -- \\
+Chênh lệch so với E0b & +0,3721 & +0,3265 & +0,3618 & +0,3513 & +0,2596 & -- \\
 \bottomrule
 \end{tabularx}
 \end{table}

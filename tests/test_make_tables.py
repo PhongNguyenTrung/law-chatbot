@@ -14,6 +14,7 @@ _SPEC.loader.exec_module(make_tables)
 def test_fmt_vi_float_and_int():
     assert make_tables.fmt_vi_float(0.34782, decimals=4) == "0,3478"
     assert make_tables.fmt_vi_float(0.34782, decimals=4, bold=True) == "\\textbf{0,3478}"
+    assert make_tables.fmt_vi_float(2386.73, decimals=1) == "2.386,7"
     assert make_tables.fmt_vi_float(None) == "--"
     assert make_tables.fmt_vi_int(16439) == "16.439"
 

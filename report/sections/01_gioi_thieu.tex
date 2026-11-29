@@ -1,5 +1,22 @@
 \section{Giới thiệu}
 \label{sec:intro}
-% Bài toán, động cơ, hạn chế của baseline, đóng góp chính.
-\subsection{Bài toán}
-\subsection{Đóng góp}
+
+\subsection{Bài toán và thách thức}
+
+Hỏi đáp pháp luật tự động yêu cầu hệ thống đối chiếu đúng văn bản quy phạm pháp luật đang có hiệu lực, nêu chính xác số hiệu, số Điều, số Khoản và giữ văn phong trích dẫn chuẩn mực. Mô hình Retrieval-Augmented Generation (RAG)~\cite{lewis2020rag} tách bài toán thành hai giai đoạn là truy hồi đoạn văn liên quan từ kho văn bản và sinh câu trả lời có căn cứ từ ngữ cảnh truy hồi được. Trong phạm vi bài tập này, hệ thống làm việc trên kho khoảng 16.440 tệp văn bản pháp luật tiếng Việt (\texttt{export\_1}) và bộ câu hỏi tư vấn \texttt{RES.xlsx} gồm 2.745 cặp hỏi đáp, với yêu cầu mô hình ngôn ngữ sinh câu trả lời có dưới 4 tỷ tham số và đánh giá khách quan trên ít nhất 100 cặp câu hỏi.
+
+Khi phân tích mã nguồn \texttt{Baseline.ipynb} và đối chiếu hai tập dữ liệu, chúng tôi ghi nhận hai nhóm rào cản chính làm hạn chế chất lượng câu trả lời:
+\begin{itemize}
+    \item Ở phía hệ thống Baseline, thao tác chuyển chữ thường và xoá dấu xuống dòng rồi cắt cứng 2.000 ký tự làm mất ranh giới Chương, Điều, Khoản cùng siêu dữ liệu số hiệu văn bản; 93,18\% số đoạn vượt quá cửa sổ 256 token của mô hình \texttt{vietnamese-sbert}. Tìm kiếm chỉ dựa trên khoảng cách Euclid đơn lẻ không bắt chính xác các chuỗi số hiệu như \texttt{14/2022/TT-NHNN}. Ở tầng sinh, mô hình nền \texttt{Qwen/Qwen1.5-1.8B} chưa qua tinh chỉnh chỉ dẫn, giới hạn sinh chỉ 256 token (ngắn hơn mức trung bình 351,0 từ của đáp án), và hàm gọi pipeline để mặc định \texttt{return\_full\_text = True} khiến toàn bộ \emph{prompt} dài hơn 2.300 từ bị chép lặp vào câu trả lời.
+    \item Ở phía dữ liệu, kho \texttt{export\_1} chủ yếu gồm Quyết định hành chính địa phương giai đoạn trước năm 2023, trong khi gần một nửa lượt trích dẫn của \texttt{RES} tập trung vào Thông tư Ngân hàng Nhà nước và các luật ban hành năm 2024--2025. Phép kiểm chứng số hiệu kèm năm và địa phương cho thấy chỉ 15 văn bản (ứng với 75/2.745 câu hỏi, tức 2,73\%) thực sự nằm trong kho. Độ phủ thấp này đòi hỏi cả tập đánh giá riêng cho tầng truy hồi lẫn thiết kế \emph{prompt} tránh bịa đặt số hiệu khi văn bản được hỏi vắng mặt trong ngữ cảnh.
+\end{itemize}
+
+\subsection{Đóng góp của báo cáo}
+
+Từ các phân tích trên, báo cáo thực hiện bốn nội dung chính:
+\begin{enumerate}
+    \item Khảo sát định lượng kho văn bản và bộ câu hỏi \texttt{RES} (Mục~\ref{sec:data}): khôi phục nhãn văn bản cho 682/772 câu bị ghi khuyết trong tệp gốc, kiểm chứng độ phủ thực tế 2,73\% có đối chiếu năm và tỉnh thành, và đóng băng bốn tập đánh giá (\texttt{dev} 100 câu, \texttt{test} 200 câu, \texttt{covered} 69 câu tinh chỉnh truy hồi và \texttt{covered\_test} 6 câu kiểm thử) tại \texttt{configs/eval\_v2.json} trước khi chạy thực nghiệm.
+    \item Xây dựng tầng truy hồi nhiều giai đoạn cho văn bản pháp luật tiếng Việt (Mục~\ref{subsec:chunking}--\ref{subsec:rerank_boost}): chia đoạn theo Điều và Khoản tối đa 200 từ gắn tiêu đề ngữ cảnh, kết hợp chỉ mục từ khoá BM25 bảo toàn số hiệu có dấu gạch chéo với mô hình \texttt{vietnamese-bi-encoder} qua RRF, xếp hạng lại bằng \texttt{bge-reranker-v2-m3} và cộng thưởng siêu dữ liệu có kiểm tra năm ban hành. Trên tập \texttt{covered}, tầng truy hồi nâng Hit@1 từ 5,80\% lên 55,07\% và Hit@5 từ 15,94\% lên 81,16\%.
+    \item Thực hiện chuỗi thí nghiệm đơn biến từ E0 đến E9 ở tầng sinh và tích hợp ngữ cảnh với mô hình \texttt{Qwen/Qwen2.5-3B-Instruct} (3,09 tỷ tham số), \emph{prompt} pháp lý ba nhánh và ngân sách sinh 768 token (Mục~\ref{subsec:llm}--\ref{sec:exp}). Thực nghiệm trên \texttt{dev} chỉ ra cấu hình giữ nguyên thứ tự xếp hạng tự nhiên (E8) đạt kết quả cao hơn phép đảo thứ tự ngữ cảnh (E9), trước khi kiểm chứng một lần trên tập đóng băng \texttt{test} (200 câu).
+    \item Tổ chức mã nguồn thành gói Python tái lập \texttt{lawrag} có ranh giới kiểm thử tự động ngăn rò rỉ dữ liệu đánh giá (89 bài kiểm thử đơn vị), kịch bản thực thi trên Google Colab GPU và giao diện tra cứu trực quan trên Gradio (Mục~\ref{sec:repro}).
+\end{enumerate}
