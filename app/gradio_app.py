@@ -118,214 +118,326 @@ _QUERY_TERM_RE = re.compile(
 
 
 LAWRAG_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap');
+/* VOICE  work: a reference desk for legal staff, plain and exact
+   IDEA   a ruled register of legal grounds, like a lawyer's citation sheet
+   PICTURE the citation register: one ruled row per retrieved clause, verbatim text inside
+   COLOUR stone ground, white panels, black ink, brick for what matters (marks, focus, slider)
+   TYPE   Be Vietnam Pro throughout (built for Vietnamese diacritics), weight contrast 400/600/700
+   LAYOUT laptop: title left + system facts right, then question (5) | answer + register (7);
+          phone: title, facts, question, answer, register stacked */
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
 
 :root {
-  --lr-bg: #f7f6f2;
-  --lr-surface: #ffffff;
-  --lr-surface-alt: #f1efe9;
-  --lr-ink: #18181b;
-  --lr-ink-secondary: #52525b;
-  --lr-ink-muted: #71717a;
-  --lr-border: #d6d3cb;
-  --lr-border-strong: #a8a29e;
-  --lr-accent: #1e3a5f;
-  --lr-seal: #7f1d1d;
-  --lr-mark-bg: #fef3c7;
-  --lr-mark-border: #d97706;
+  --lr-bg: #e7e4df;
+  --lr-panel: #ffffff;
+  --lr-ink: #161514;
+  --lr-ink-2: #55514c;
+  --lr-rule: #cdc8c0;
+  --lr-brick: #c8371e;
+  --lr-mark: rgba(200, 55, 30, 0.14);
+  --lr-on-ink: #ffffff;
+  --lr-hover: #f4f2ee;
 }
 
 .dark {
-  --lr-bg: #141413;
-  --lr-surface: #1c1b19;
-  --lr-surface-alt: #252421;
-  --lr-ink: #eceae4;
-  --lr-ink-secondary: #b5b0a6;
-  --lr-ink-muted: #8c867c;
-  --lr-border: #33312d;
-  --lr-border-strong: #4a4740;
-  --lr-accent: #93c5fd;
-  --lr-seal: #fca5a5;
-  --lr-mark-bg: rgba(217, 119, 6, 0.28);
-  --lr-mark-border: #f59e0b;
+  --lr-bg: #171513;
+  --lr-panel: #211f1c;
+  --lr-ink: #ece8e2;
+  --lr-ink-2: #aaa49b;
+  --lr-rule: #3a3632;
+  --lr-brick: #ea6a4c;
+  --lr-mark: rgba(234, 106, 76, 0.24);
+  --lr-on-ink: #171513;
+  --lr-hover: #2a2723;
+}
+
+body, gradio-app {
+  background: var(--lr-bg) !important;
 }
 
 .gradio-container {
+  max-width: 1240px !important;
   background: var(--lr-bg) !important;
-  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif !important;
-  color: var(--lr-ink) !important;
-  max-width: 1260px !important;
+  color: var(--lr-ink);
+  font-family: 'Be Vietnam Pro', -apple-system, 'Segoe UI', sans-serif !important;
+  --font: 'Be Vietnam Pro', -apple-system, 'Segoe UI', sans-serif;
+  --body-background-fill: var(--lr-bg);
+  --body-text-color: var(--lr-ink);
+  --body-text-color-subdued: var(--lr-ink-2);
+  --background-fill-primary: var(--lr-panel);
+  --background-fill-secondary: var(--lr-bg);
+  --block-background-fill: var(--lr-panel);
+  --block-border-color: var(--lr-rule);
+  --block-border-width: 1px;
+  --block-radius: 4px;
+  --block-shadow: none;
+  --block-label-background-fill: transparent;
+  --block-label-text-color: var(--lr-ink-2);
+  --block-label-border-width: 0px;
+  --block-title-text-color: var(--lr-ink);
+  --block-info-text-color: var(--lr-ink-2);
+  --border-color-primary: var(--lr-rule);
+  --border-color-accent: var(--lr-brick);
+  --input-background-fill: var(--lr-panel);
+  --input-border-color: var(--lr-rule);
+  --input-border-color-focus: var(--lr-ink);
+  --input-radius: 4px;
+  --input-shadow: none;
+  --input-shadow-focus: 0 0 0 2px var(--lr-mark);
+  --input-text-size: 16px;
+  --button-primary-background-fill: var(--lr-ink);
+  --button-primary-background-fill-hover: var(--lr-brick);
+  --button-primary-text-color: var(--lr-on-ink);
+  --button-primary-text-color-hover: #ffffff;
+  --button-primary-border-color: var(--lr-ink);
+  --button-primary-border-color-hover: var(--lr-brick);
+  --button-secondary-background-fill: transparent;
+  --button-secondary-background-fill-hover: var(--lr-hover);
+  --button-secondary-text-color: var(--lr-ink);
+  --button-secondary-border-color: var(--lr-rule);
+  --button-shadow: none;
+  --button-shadow-hover: none;
+  --button-large-radius: 4px;
+  --button-small-radius: 4px;
+  --color-accent: var(--lr-brick);
+  --color-accent-soft: var(--lr-mark);
+  --slider-color: var(--lr-brick);
+  --link-text-color: var(--lr-brick);
+  --table-border-color: var(--lr-rule);
+  --table-even-background-fill: var(--lr-panel);
+  --table-odd-background-fill: var(--lr-panel);
+  --table-row-focus: var(--lr-hover);
 }
 
 .lr-masthead {
-  border-top: 3px solid var(--lr-seal);
-  border-bottom: 1px solid var(--lr-border);
-  padding: 14px 2px 12px 2px;
-  margin-bottom: 14px;
-}
-
-.lr-masthead p, .lr-masthead h1 {
-  margin: 0 !important;
+  padding: 8px 0 4px 0;
 }
 
 .lr-masthead h1 {
-  font-family: 'Newsreader', Georgia, serif !important;
-  font-size: 1.65rem !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em;
+  font-size: clamp(30px, 4vw, 44px) !important;
+  font-weight: 700 !important;
+  line-height: 1.05 !important;
+  letter-spacing: -0.02em;
   color: var(--lr-ink) !important;
-  line-height: 1.25 !important;
-  margin-bottom: 6px !important;
+  margin: 0 0 10px 0 !important;
 }
 
-.lr-section-heading {
-  font-size: 0.74rem !important;
-  font-weight: 600 !important;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--lr-ink-secondary) !important;
-  border-bottom: 1px solid var(--lr-border);
-  padding-bottom: 6px;
-  margin: 12px 0 8px 0 !important;
-}
-
-.lr-status-strip {
-  background: var(--lr-surface-alt);
-  border: 1px solid var(--lr-border);
-  border-radius: 3px;
-  padding: 8px 12px !important;
-  font-size: 0.84rem !important;
-  color: var(--lr-ink-secondary) !important;
-}
-
-.lr-status-strip p {
+.lr-masthead p {
+  font-size: 16px !important;
+  color: var(--lr-ink-2) !important;
+  max-width: 52ch;
   margin: 0 !important;
 }
 
-.lr-status-strip code, .lr-masthead code {
-  font-family: 'IBM Plex Mono', monospace !important;
-  font-size: 0.8rem !important;
-  background: var(--lr-surface) !important;
-  border: 1px solid var(--lr-border) !important;
-  border-radius: 2px !important;
-  padding: 1px 5px !important;
+.lr-system {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr));
+  border-top: 2px solid var(--lr-ink);
+  border-bottom: 1px solid var(--lr-rule);
 }
 
-.lr-answer-sheet {
-  background: var(--lr-surface);
-  border: 1px solid var(--lr-border);
-  border-left: 3px solid var(--lr-accent);
-  border-radius: 2px;
-  padding: 16px 20px !important;
-  font-size: 0.96rem !important;
-  line-height: 1.75 !important;
-  color: var(--lr-ink) !important;
-  min-height: 120px;
+.lr-system > div {
+  padding: 10px 14px 10px 0;
+  min-width: 0;
 }
 
-.lr-empty-box {
-  padding: 14px 16px;
-  border: 1px dashed var(--lr-border-strong);
-  border-radius: 2px;
-  color: var(--lr-ink-muted);
-  font-size: 0.88rem;
-  background: var(--lr-surface);
+.lr-k {
+  display: block;
+  font-size: 13px;
+  color: var(--lr-ink-2);
+  margin-bottom: 2px;
 }
 
-details.lr-clause {
-  margin-bottom: 8px;
-  border: 1px solid var(--lr-border);
-  border-radius: 2px;
-  background: var(--lr-surface);
-}
-
-details.lr-clause > summary {
-  cursor: pointer;
-  padding: 9px 14px;
-  background: var(--lr-surface-alt);
+.lr-v {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--lr-ink);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: baseline;
-  font-size: 0.86rem;
-  list-style: none;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
-details.lr-clause > summary::-webkit-details-marker {
+.lr-v small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--lr-ink-2);
+}
+
+.lr-heading h2, .lr-heading p {
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  color: var(--lr-ink) !important;
+  margin: 18px 0 8px 0 !important;
+}
+
+.lr-status {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  gap: 4px 28px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--lr-rule);
+}
+
+.lr-status-note {
+  display: block;
+  font-size: 15px;
+  color: var(--lr-ink-2);
+}
+
+.lr-doc-ref {
+  white-space: nowrap;
+}
+
+.lr-answer {
+  background: var(--lr-panel);
+  border: 1px solid var(--lr-rule);
+  border-radius: 4px;
+  padding: 18px 22px !important;
+  min-height: 140px;
+}
+
+.lr-answer, .lr-answer p, .lr-answer li {
+  font-size: 16.5px !important;
+  line-height: 1.7 !important;
+  color: var(--lr-ink) !important;
+}
+
+.lr-empty {
+  padding: 16px 0;
+  border-top: 2px solid var(--lr-ink);
+  color: var(--lr-ink-2);
+  font-size: 15px;
+}
+
+.lr-cites {
+  border-top: 2px solid var(--lr-ink);
+}
+
+.lr-cites-head, details.lr-cite > summary {
+  display: grid;
+  grid-template-columns: 2.4em minmax(0, 1fr) max-content;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.lr-cites-head {
+  padding: 8px 4px;
+  font-size: 13px;
+  color: var(--lr-ink-2);
+  border-bottom: 1px solid var(--lr-ink);
+}
+
+.lr-cites-head span:last-child {
+  text-align: right;
+}
+
+details.lr-cite {
+  border-bottom: 1px solid var(--lr-rule);
+}
+
+details.lr-cite > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 4px;
+  color: var(--lr-ink);
+}
+
+details.lr-cite > summary::-webkit-details-marker {
   display: none;
 }
 
+details.lr-cite > summary:hover {
+  background: var(--lr-hover);
+}
+
+details.lr-cite > summary:focus-visible {
+  outline: 2px solid var(--lr-brick);
+  outline-offset: -2px;
+}
+
 .lr-rank {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--lr-seal);
-  min-width: 24px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lr-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+details.lr-cite[open] .lr-rank {
+  color: var(--lr-brick);
 }
 
 .lr-docid {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--lr-accent);
+  font-size: 16px;
+  font-weight: 700;
+  margin-right: 10px;
+  white-space: nowrap;
 }
 
-.lr-meta-sep {
-  color: var(--lr-ink-secondary);
-  font-size: 0.82rem;
+.lr-where {
+  font-size: 15px;
+  color: var(--lr-ink-2);
 }
 
 .lr-score {
-  margin-left: auto;
-  font-family: 'IBM Plex Mono', monospace;
-  color: var(--lr-ink-muted);
-  font-size: 0.78rem;
+  font-size: 14px;
+  color: var(--lr-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.lr-clause-body {
-  padding: 13px 16px 15px 16px;
-  border-top: 1px solid var(--lr-border);
-  font-family: 'Newsreader', Georgia, serif;
-  font-size: 1rem;
-  line-height: 1.76;
-  color: var(--lr-ink);
+.lr-score::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 2px 12px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
 }
 
-.lr-clause-hdr {
-  font-family: 'Be Vietnam Pro', sans-serif;
-  font-size: 0.76rem;
-  color: var(--lr-ink-muted);
+details.lr-cite[open] .lr-score::after {
+  transform: rotate(-135deg);
+  margin-bottom: -1px;
+}
+
+.lr-cite-body {
+  padding: 2px 4px 18px calc(2.4em + 16px);
+}
+
+.lr-cite-src {
+  font-size: 13px;
+  color: var(--lr-ink-2);
   margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px dashed var(--lr-border);
+  overflow-wrap: anywhere;
+}
+
+.lr-cite-text {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--lr-ink);
+  max-width: 72ch;
 }
 
 mark.lr-mark {
-  background: var(--lr-mark-bg);
+  background: var(--lr-mark);
   color: inherit;
-  padding: 0 2px;
-  border-bottom: 1px solid var(--lr-mark-border);
-  border-radius: 1px;
+  padding: 0 1px;
+  border-radius: 2px;
 }
 
-button.primary {
-  background: var(--lr-accent) !important;
-  border: 1px solid var(--lr-accent) !important;
-  color: #ffffff !important;
-  border-radius: 3px !important;
-  font-weight: 500 !important;
-  box-shadow: none !important;
-}
-
-.dark button.primary {
-  background: #2563eb !important;
-  border-color: #2563eb !important;
-}
-
-button.secondary {
-  border-radius: 3px !important;
-  box-shadow: none !important;
+@media (max-width: 640px) {
+  .lr-status {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lr-cite-body {
+    padding-left: 4px;
+  }
+  .lr-answer {
+    padding: 14px 16px !important;
+  }
 }
 """
 
@@ -359,60 +471,113 @@ def highlight_query_terms_html(raw_text: str, query: str, max_terms: int = 12) -
     return "".join(out_parts).replace("\n", "<br>")
 
 
+MODE_FULL = "Truy hồi và sinh câu trả lời"
+MODE_RETRIEVAL_ONLY = "Chỉ truy hồi, không nạp LLM"
+READY_STATUS = "Sẵn sàng. Chưa có lượt tra cứu nào."
+READY_ANSWER = "Nhập câu hỏi ở cột trái hoặc chọn một câu hỏi mẫu, rồi nhấn **Tra cứu**."
+
+_RETRIEVAL_LABELS = {
+    "bm25": "BM25",
+    "dense": "Vector (bi-encoder)",
+    "hybrid": "BM25 kết hợp vector",
+    "hybrid_rerank": "BM25 kết hợp vector",
+}
+
+
+def _fact(label: str, value_html: str, extra_class: str = "") -> str:
+    cls = f' class="{extra_class}"' if extra_class else ""
+    return f'<div{cls}><span class="lr-k">{label}</span><span class="lr-v">{value_html}</span></div>'
+
+
+def status_note_html(text: str) -> str:
+    """A one-sentence status line used before the first query and for input errors."""
+    return f'<div class="lr-status-note">{html.escape(text)}</div>'
+
+
 def format_status_banner(citations: list[CitationItem], latency_sec: float, retrieval_only: bool = False) -> str:
-    """Format a concise metadata strip summarizing latency and unique retrieved document IDs."""
+    """Render the per-query strip: mode, latency, and the unique documents that were retrieved."""
     seen_docs: list[str] = []
     for c in citations:
         label = f"{c.doc_id} ({c.year})" if (c.year and str(c.year) not in c.doc_id) else c.doc_id
         if label and label not in seen_docs:
             seen_docs.append(label)
-    docs_str = ", ".join(f"`{d}`" for d in seen_docs) if seen_docs else "*(không tìm thấy)*"
-    mode_tag = "Chỉ truy hồi ngữ cảnh (CPU)" if retrieval_only else "Đầu-cuối RAG + LLM (< 4B)"
+    docs_html = (
+        ", ".join(f'<span class="lr-doc-ref">{html.escape(d)}</span>' for d in seen_docs)
+        if seen_docs
+        else "Không tìm thấy"
+    )
+    mode = MODE_RETRIEVAL_ONLY if retrieval_only else MODE_FULL
     latency_vi = f"{latency_sec:.2f}".replace(".", ",")
     return (
-        f"Chế độ: **{mode_tag}** &nbsp;·&nbsp; "
-        f"Thời gian: `{latency_vi}s` &nbsp;·&nbsp; "
-        f"Văn bản đối chiếu ({len(seen_docs)}): {docs_str}"
+        '<div class="lr-status">'
+        + _fact("Chế độ", mode)
+        + _fact("Thời gian", f"{latency_vi} giây")
+        + _fact(f"Văn bản đối chiếu ({len(seen_docs)})", docs_html)
+        + "</div>"
     )
 
 
 def render_citations_html(citations: list[CitationItem], query: str = "") -> str:
-    """Render retrieved `CitationItem` objects as clean statutory dossier `<details>` items."""
+    """Render retrieved `CitationItem` objects as a ruled register; each row expands to the verbatim clause."""
     if not citations:
-        return '<div class="lr-empty-box">Chưa có đoạn văn bản pháp luật nào được truy hồi.</div>'
+        return '<div class="lr-empty">Chưa có đoạn văn bản pháp luật nào được truy hồi.</div>'
 
-    cards: list[str] = []
+    rows: list[str] = []
     for item in citations:
         open_attr = " open" if item.rank <= 2 else ""
-        doc_badge = html.escape(item.doc_id or "Không rõ số hiệu")
-        meta_parts: list[str] = []
-        if item.year:
-            meta_parts.append(f"Năm {item.year}")
+        doc_id = html.escape(item.doc_id or "Không rõ số hiệu")
+        where_parts: list[str] = []
         if item.section:
-            meta_parts.append(html.escape(item.section))
-        meta_html = (
-            f'<span class="lr-meta-sep">{" · ".join(meta_parts)}</span>'
-            if meta_parts
-            else ""
-        )
+            where_parts.append(html.escape(item.section))
+        if item.year:
+            where_parts.append(f"năm {item.year}")
+        where = ", ".join(where_parts)
+        where = where[:1].upper() + where[1:]
         score_vi = f"{item.score:.4f}".replace(".", ",")
-        hdr_escaped = html.escape(item.header)
-        body_html = highlight_query_terms_html(item.body, query)
-        cards.append(
-            f'<details{open_attr} class="lr-clause">'
+        rows.append(
+            f'<details{open_attr} class="lr-cite">'
             f"<summary>"
-            f'<span class="lr-rank">{item.rank:02d}.</span>'
-            f'<span class="lr-docid">{doc_badge}</span>'
-            f"{meta_html}"
-            f'<span class="lr-score">Điểm xếp hạng: {score_vi}</span>'
+            f'<span class="lr-rank">{item.rank}</span>'
+            f'<span><span class="lr-docid">{doc_id}</span><span class="lr-where">{where}</span></span>'
+            f'<span class="lr-score">{score_vi}</span>'
             f"</summary>"
-            f'<div class="lr-clause-body">'
-            f'<div class="lr-clause-hdr">{hdr_escaped}</div>'
-            f"<div>{body_html}</div>"
+            f'<div class="lr-cite-body">'
+            f'<div class="lr-cite-src">{html.escape(item.header)}</div>'
+            f'<div class="lr-cite-text">{highlight_query_terms_html(item.body, query)}</div>'
             f"</div>"
             f"</details>"
         )
-    return "\n".join(cards)
+    head = '<div class="lr-cites-head"><span>Hạng</span><span>Văn bản và điều khoản</span><span>Điểm</span></div>'
+    return f'<div class="lr-cites">{head}{"".join(rows)}</div>'
+
+
+def render_system_html(
+    config_label: str,
+    provenance: dict,
+    retrieval_only: bool,
+    has_generator: bool,
+) -> str:
+    """Render the configuration facts shown beside the title."""
+    method = str(provenance.get("retrieval_method", "hybrid_rerank"))
+    ret_desc = _RETRIEVAL_LABELS.get(method, method)
+    reranker = provenance.get("reranker_model")
+    reranker_html = html.escape(str(reranker)) if reranker else "Không dùng"
+    n_chunks = provenance.get("n_chunks", 0)
+    n_chunks_vi = f"{int(n_chunks):,}".replace(",", ".") + " đoạn" if n_chunks else "Không rõ"
+    if retrieval_only or not has_generator:
+        gen_html = "Tắt (--retrieval-only)"
+    else:
+        gen_model = provenance.get("generator_model") or "LLM"
+        gen_html = f"{html.escape(str(gen_model))}<small>dưới 4 tỷ tham số</small>"
+    return (
+        '<div class="lr-system">'
+        + _fact("Cấu hình", html.escape(config_label))
+        + _fact("Kho văn bản", n_chunks_vi)
+        + _fact("Truy hồi", html.escape(ret_desc))
+        + _fact("Xếp hạng lại", reranker_html)
+        + _fact("Mô hình sinh", gen_html)
+        + "</div>"
+    )
 
 
 def _citations_from_scored_chunks(scored_chunks: list[tuple[Chunk, float]]) -> list[CitationItem]:
@@ -445,12 +610,12 @@ def run_demo_query(
     top_k: int = 5,
     retrieval_only: bool = False,
 ) -> tuple[str, str, str]:
-    """Execute one user query and return `(status_markdown, answer_markdown, citations_html)`."""
+    """Execute one user query and return `(status_html, answer_markdown, citations_html)`."""
     q = str(question or "").strip()
     if not q:
         return (
-            "Vui lòng nhập câu hỏi pháp luật hoặc chọn một câu hỏi tham khảo bên dưới.",
-            "*(Chưa có câu hỏi)*",
+            status_note_html("Vui lòng nhập câu hỏi pháp luật hoặc chọn một câu hỏi mẫu."),
+            "Chưa có câu hỏi.",
             render_citations_html([]),
         )
 
@@ -462,8 +627,8 @@ def run_demo_query(
         citations = _citations_from_scored_chunks(scored)
         status_md = format_status_banner(citations, elapsed, retrieval_only=True)
         ans_md = (
-            "*(Đang chạy ở chế độ `--retrieval-only` không nạp LLM. "
-            "Xem danh sách các điều khoản pháp luật truy hồi được ở phần bên dưới.)*"
+            "Bản demo đang chạy với `--retrieval-only` nên không sinh câu trả lời. "
+            "Các điều khoản truy hồi được nằm ở mục Căn cứ pháp lý bên dưới."
         )
         return status_md, ans_md, render_citations_html(citations, query=q)
 
@@ -477,19 +642,16 @@ def build_gradio_blocks(
     config_label: str = "E8_max_tokens",
     retrieval_only: bool = False,
 ):
-    """Construct an editorial Vietnamese legal reference `Blocks` interface (Gradio 4.x/5.x/6.x)."""
+    """Construct the Vietnamese legal reference `Blocks` interface (Gradio 4.x/5.x/6.x)."""
     import gradio as gr
 
-    prov = pipeline.provenance
-    ret_desc = prov.get("retrieval_method", "hybrid_rerank")
-    reranker_desc = prov.get("reranker_model") or "không dùng"
-    n_chunks = prov.get("n_chunks", 0)
-    n_chunks_vi = f"{int(n_chunks):,}".replace(",", ".") if n_chunks else "N/A"
-    if retrieval_only or pipeline.generate_fn is None:
-        gen_desc = "Tắt (--retrieval-only)"
-    else:
-        gen_model = prov.get("generator_model") or "LLM (< 4B)"
-        gen_desc = f"{gen_model} (< 4B tham số)"
+    no_llm = retrieval_only or pipeline.generate_fn is None
+    system_html = render_system_html(
+        config_label,
+        pipeline.provenance,
+        retrieval_only=retrieval_only,
+        has_generator=pipeline.generate_fn is not None,
+    )
 
     init_params = inspect.signature(gr.Blocks.__init__).parameters
     blocks_kwargs: dict = {"title": "Tra cứu & Giải đáp Pháp luật Tiếng Việt"}
@@ -502,21 +664,26 @@ def build_gradio_blocks(
 
     header_md = (
         "# Tra cứu & Giải đáp Pháp luật Tiếng Việt\n"
-        f"Cấu hình: `{config_label}` &nbsp;·&nbsp; Kho ngữ liệu: `{n_chunks_vi}` điều khoản "
-        f"&nbsp;·&nbsp; Truy hồi: `{ret_desc}` &nbsp;·&nbsp; Xếp hạng lại: `{reranker_desc}` "
-        f"&nbsp;·&nbsp; Mô hình sinh: `{gen_desc}`"
+        "Trả lời câu hỏi dựa trên kho văn bản quy phạm pháp luật, "
+        "kèm nguyên văn các điều khoản làm căn cứ."
     )
 
     with gr.Blocks(**blocks_kwargs) as demo:
+        # Gradio 6 moved `css` from Blocks() to launch(); inject it inline so every version gets it.
         gr.HTML(value=f"<style>{LAWRAG_CSS}</style>")
-        gr.Markdown(header_md, elem_classes=["lr-masthead"])
 
-        with gr.Row():
-            with gr.Column(scale=5):
-                gr.Markdown("PHIẾU TRA CỨU", elem_classes=["lr-section-heading"])
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, min_width=320):
+                gr.Markdown(header_md, elem_classes=["lr-masthead"])
+            with gr.Column(scale=7, min_width=320):
+                gr.HTML(value=system_html)
+
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, min_width=320):
+                gr.Markdown("## Câu hỏi", elem_classes=["lr-heading"])
                 question_box = gr.Textbox(
-                    label="Nội dung câu hỏi pháp lý",
-                    placeholder="Nhập câu hỏi hoặc số hiệu văn bản (ví dụ: tiêu chuẩn ngạch Kiểm soát viên ngân hàng theo Thông tư 14/2022/TT-NHNN)...",
+                    label="Nội dung câu hỏi",
+                    placeholder="Ví dụ: tiêu chuẩn ngạch Kiểm soát viên ngân hàng theo Thông tư 14/2022/TT-NHNN",
                     lines=4,
                 )
                 top_k_slider = gr.Slider(
@@ -524,29 +691,26 @@ def build_gradio_blocks(
                     maximum=10,
                     value=int(pipeline.top_k),
                     step=1,
-                    label="Số điều khoản đối chiếu (top-k)",
+                    label="Số điều khoản đưa vào ngữ cảnh",
                 )
                 with gr.Row():
-                    submit_btn = gr.Button("Tra cứu văn bản", variant="primary")
-                    clear_btn = gr.Button("Làm mới", variant="secondary")
+                    submit_btn = gr.Button("Tra cứu", variant="primary")
+                    clear_btn = gr.Button("Xoá", variant="secondary")
 
                 gr.Examples(
                     examples=DEMO_EXAMPLES,
                     inputs=[question_box, top_k_slider],
-                    label="Câu hỏi đối chiếu tham khảo",
+                    label="Câu hỏi mẫu, soạn từ văn bản có trong kho",
                 )
 
-            with gr.Column(scale=7):
-                status_out = gr.Markdown(
-                    value="Trạng thái: Sẵn sàng tra cứu trên kho văn bản quy phạm pháp luật.",
-                    elem_classes=["lr-status-strip"],
-                )
-                gr.Markdown("NỘI DUNG GIẢI ĐÁP", elem_classes=["lr-section-heading"])
+            with gr.Column(scale=7, min_width=320):
+                gr.Markdown("## Giải đáp", elem_classes=["lr-heading"])
+                status_out = gr.HTML(value=status_note_html(READY_STATUS))
                 answer_out = gr.Markdown(
-                    value="Nhập câu hỏi pháp lý hoặc chọn một câu hỏi tham khảo ở cột trái rồi nhấn **Tra cứu văn bản**.",
-                    elem_classes=["lr-answer-sheet"],
+                    value=READY_ANSWER if not no_llm else "Bản demo đang chạy với `--retrieval-only` nên không sinh câu trả lời.",
+                    elem_classes=["lr-answer"],
                 )
-                gr.Markdown("ĐIỀU KHOẢN ĐỐI CHIẾU NGUYÊN VĂN", elem_classes=["lr-section-heading"])
+                gr.Markdown("## Căn cứ pháp lý", elem_classes=["lr-heading"])
                 citations_out = gr.HTML(value=render_citations_html([]))
 
         def _on_submit(q: str, k: int) -> tuple[str, str, str]:
@@ -556,8 +720,8 @@ def build_gradio_blocks(
             return (
                 "",
                 int(pipeline.top_k),
-                "Trạng thái: Sẵn sàng tra cứu trên kho văn bản quy phạm pháp luật.",
-                "Nhập câu hỏi pháp lý hoặc chọn một câu hỏi tham khảo ở cột trái rồi nhấn **Tra cứu văn bản**.",
+                status_note_html(READY_STATUS),
+                READY_ANSWER,
                 render_citations_html([]),
             )
 

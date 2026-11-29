@@ -97,14 +97,23 @@ def test_render_citations_html_and_status_banner():
         ),
     ]
     banner = format_status_banner(items, latency_sec=1.85, retrieval_only=False)
-    assert "`1,85s`" in banner
-    assert "`595/QĐ-BHXH (2017)`" in banner
-    assert "`14/2022/TT-NHNN`" in banner
+    assert "1,85 giây" in banner
+    assert '<span class="lr-doc-ref">595/QĐ-BHXH (2017)</span>' in banner
+    assert '<span class="lr-doc-ref">14/2022/TT-NHNN</span>' in banner
+    assert "Văn bản đối chiếu (2)" in banner
 
     html_out = render_citations_html(items, query="hoàn trả bảo hiểm")
     assert "<details open" in html_out
     assert "&lt;tag&gt;" in html_out
     assert "4,1250" in html_out
+    assert "Điều 43, năm 2017" in html_out
+    # No machine-made chrome: zero-padded ranks, dot-separated meta lines
+    assert "01." not in html_out and " · " not in html_out
+
+    # Document IDs from the corpus are text, never markup
+    hostile = CitationItem(rank=1, doc_id="<b>x</b>", section=None, year=None, score=1.0, header="h", body="b")
+    assert "<b>x</b>" not in format_status_banner([hostile], 0.1)
+    assert "<b>x</b>" not in render_citations_html([hostile])
 
 
 def test_run_demo_query_handles_empty_retrieval_only_and_full_rag():
@@ -133,12 +142,12 @@ def test_run_demo_query_handles_empty_retrieval_only_and_full_rag():
     assert "Chưa có câu hỏi" in ans_empty
 
     st_ret, ans_ret, cit_ret = run_demo_query(pipe, "Mức lương cơ sở 2024?", top_k=3, retrieval_only=True)
-    assert "Chỉ truy hồi ngữ cảnh" in st_ret
+    assert "Chỉ truy hồi" in st_ret
     assert "retrieval-only" in ans_ret
     assert "73/2024/NĐ-CP" in cit_ret
 
     st_full, ans_full, cit_full = run_demo_query(pipe, "Mức lương cơ sở 2024?", top_k=5, retrieval_only=False)
-    assert "Đầu-cuối RAG + LLM" in st_full
+    assert "Truy hồi và sinh câu trả lời" in st_full
     assert "2.340.000 đồng/tháng" in ans_full
     assert "73/2024/NĐ-CP" in cit_full
 
@@ -191,9 +200,12 @@ def test_build_gradio_blocks_reflects_actual_model_and_has_unindented_header(mon
     joined_md = "\n".join(recorded_markdown)
     assert any(m.startswith("# Tra cứu & Giải đáp Pháp luật Tiếng Việt") for m in recorded_markdown)
     assert "Qwen/Qwen1.5-1.8B" in joined_md
+    assert "682.687 đoạn" in joined_md
     # Ensure zero AI-slop decorative emojis in the UI chrome
     for banned_emoji in ("⚖️", "🔍", "📝", "📚", "⚠️", "🚀", "✨"):
         assert banned_emoji not in joined_md
+    # No tracked-capital eyebrows or dot-separated meta lines
+    assert "PHIẾU TRA CỨU" not in joined_md and "&nbsp;·&nbsp;" not in joined_md
 
     recorded_markdown.clear()
     build_gradio_blocks(pipe, config_label="E3a", retrieval_only=True)
