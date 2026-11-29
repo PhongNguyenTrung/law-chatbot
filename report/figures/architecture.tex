@@ -1,0 +1,49 @@
+% Sơ đồ kiến trúc hệ thống cuối (cấu hình E8). Vẽ bằng TikZ, \input trong sections/04_phuong_phap.tex.
+\begin{figure}[H]
+\centering
+\setstretch{1}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw, rounded corners=2pt, align=center, text width=3.2cm,
+                minimum height=1.1cm, inner sep=4pt},
+    off/.style={box, fill=black!6},
+    on/.style={box, fill=blue!7},
+    io/.style={box, fill=white, dashed},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lbl/.style={font=\scriptsize, fill=white, inner sep=1pt},
+]
+\newcommand{\etag}[1]{\\[2pt]{\scriptsize\bfseries\color{blue!55!black}#1}}
+\newcommand{\mdl}[1]{{\scriptsize #1}}
+
+% ---- Lập chỉ mục (chạy một lần) ----
+\node[io]  (corpus) at (0,0)     {Kho \texttt{export\_1}\\16.440 tệp};
+\node[off] (chunk)  at (4.4,0)   {Làm sạch, chia đoạn theo Điều, Khoản ($\le$~200~từ), gắn tiêu đề nguồn: 682.723 đoạn\etag{E1}};
+\node[off] (bm25)   at (8.8,1.0) {Chỉ mục BM25\\\mdl{tách từ pyvi, giữ nguyên số hiệu}\etag{E3a}};
+\node[off] (faiss)  at (8.8,-1.0){Chỉ mục FAISS\\\mdl{vietnamese-bi-encoder}\etag{E2a}};
+\node[draw, dotted, rounded corners=3pt, fit=(bm25)(faiss), inner sep=4pt] (idx) {};
+
+% ---- Trả lời một câu hỏi ----
+\node[io, minimum height=0.7cm] (q) at (0,-2.35) {Câu hỏi};
+\node[on, anchor=north]  (rrf)    at (13.2,1.85)  {Hợp nhất hai danh sách bằng RRF, giữ 50 ứng viên\\\mdl{100 đoạn từ mỗi chỉ mục}\etag{E3}};
+\node[on, below=0.45cm of rrf]  (boost){Ưu tiên văn bản được nêu số hiệu, có kiểm tra năm\etag{E5}};
+\node[on, anchor=north]  (rerank) at (13.2,-3.5) {Xếp hạng lại 50 ứng viên, chọn 5 đoạn\\\mdl{bge-reranker-v2-m3}\etag{E4}};
+\node[on, anchor=north]  (prompt) at (8.8,-3.5)  {\emph{Prompt} pháp lý ba nhánh\\\mdl{``Căn cứ theo\dots'', không bịa số hiệu}\etag{E7}};
+\node[on, anchor=north]  (llm)    at (4.4,-3.5)  {Sinh câu trả lời, tối đa 768 token\\\mdl{Qwen2.5-3B-Instruct}\etag{E6, E8}};
+\node[io, anchor=north]  (ans)    at (0,-3.5)    {Câu trả lời kèm các đoạn căn cứ};
+
+\draw[arr] (corpus) -- (chunk);
+\draw[arr] (chunk) -- (idx.west |- chunk);
+\draw[arr] (idx.east |- rrf) -- (rrf);
+\draw[arr] (rrf) -- (boost);
+\draw[arr] (boost) -- (rerank);
+\draw[arr] (rerank.west) -- node[lbl, above=2pt] {5 đoạn} (prompt.east |- rerank.west);
+\draw[arr] (prompt.west |- llm.east) -- (llm.east);
+\draw[arr] (llm.west |- ans.east) -- (ans.east);
+\draw[arr] (q.east) -- node[lbl, above=1pt, pos=0.35] {truy vấn} (q.east -| idx.south) -- (idx.south);
+\draw[arr] (q.south) -- ++(0,-0.25) -| ([xshift=-1.1cm]prompt.north);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc hệ thống cuối (cấu hình E8). Khối nền xám chạy một lần khi lập chỉ mục; khối nền xanh chạy cho mỗi câu hỏi. Nhãn E1--E8 là thí nghiệm đưa thành phần đó vào hệ thống (Bảng~\ref{tab:ablation_design}).}
+\label{fig:architecture}
+\end{figure}

@@ -3,6 +3,10 @@
 
 Từ năm điểm yếu của Baseline ở Mục~\ref{subsec:baseline_weak}, chúng tôi thiết kế chuỗi cải tiến đơn biến từ E1 đến E9 (Bảng~\ref{tab:ablation_design}). Các cấu hình E1--E5 nâng cấp tầng truy hồi trên tập \texttt{covered} (69 câu); các cấu hình E5b--E9 nâng cấp tầng sinh câu trả lời và tích hợp ngữ cảnh trên tập \texttt{dev} (100 câu) và \texttt{covered}. Mỗi bước chỉ thay đổi một khoá cấu hình so với bước liền trước (trong đó E1, E6 và E9 là các gói gồm nhiều chỉnh sửa đi kèm nhau). Toàn bộ tham số thiết kế dựa trên thống kê đáp án đều tính trên 2.545 câu không thuộc tập \texttt{test}.
 
+Hình~\ref{fig:architecture} tóm tắt hệ thống cuối và thí nghiệm đưa từng thành phần vào hệ thống.
+
+\input{figures/architecture}
+
 \begin{table}[H]
 \centering
 \caption{Chuỗi thí nghiệm từ Baseline (E0) đến E9. Mỗi bước đổi một khoá cấu hình so với bước liền trước; E1, E6 và E9 là các gói gồm nhiều thay đổi.}
