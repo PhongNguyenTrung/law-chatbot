@@ -1,110 +1,44 @@
 \section{Hướng dẫn tái lập và chạy bản trình diễn}
 \label{sec:repro}
 
-\subsection{Tổ chức mã nguồn và kiểm soát tính tái lập}
+\subsection{Tổ chức mã nguồn và quy trình tái lập}
 
-Mã nguồn hệ thống nằm trong gói Python \texttt{src/lawrag}, tách khỏi các sổ tay chạy thực nghiệm:
-\begin{itemize}
-    \item \texttt{configs/}: chứa các tệp cấu hình YAML từ \texttt{e0\_baseline.yaml} đến \texttt{e9\_context\_integration.yaml} và tệp manifest đóng băng các tập đánh giá \texttt{configs/eval\_v2.json}.
-    \item \texttt{src/lawrag/}: gồm các mô-đun \texttt{data/} (đọc kho văn bản và chia tập với \texttt{seed = 42}), \texttt{chunking/} (bộ chia cố định của Baseline và bộ chia theo Điều/Khoản), \texttt{index/} (FAISS lưu từng phân đoạn \texttt{.npy} và chỉ mục thưa \texttt{bm25s}), \texttt{retrieval/} (hợp nhất RRF, Cross-Encoder và ưu tiên số hiệu văn bản), \texttt{generation/} (bộ nạp LLM kiểm tra trần \(< 4 \times 10^9\) tham số, \emph{prompt} pháp lý và xử lý ngữ cảnh), \texttt{eval/} (5 độ đo sao y Baseline và độ đo truy hồi theo văn bản duy nhất) cùng \texttt{pipeline.py}.
-    \item \texttt{scripts/} và \texttt{notebooks/}: các chương trình dòng lệnh chạy độc lập (\texttt{make\_splits.py}, \texttt{eda.py}, \texttt{build\_index.py}, \texttt{run\_eval.py}, \texttt{run\_batch\_eval.py}, \texttt{make\_tables.py}) và 5 sổ tay Google Colab (\texttt{00\_colab\_setup.ipynb}, \texttt{02\_baseline\_repro.ipynb} đến \texttt{05\_demo\_colab.ipynb}).
-    \item \texttt{app/gradio\_app.py} và \texttt{tests/}: ứng dụng giao diện Web Gradio và bộ 94 kiểm thử đơn vị (\texttt{pytest}), trong đó \texttt{test\_eval\_freeze.py} bảo vệ tính toàn vẹn của nhãn và các tập dữ liệu, còn \texttt{test\_system\_boundary.py} kiểm tra mã nguồn hệ thống không nhập dữ liệu đánh giá.
-\end{itemize}
+Toàn bộ mã nguồn, cấu hình thí nghiệm và sổ tay Google Colab được công khai tại kho lưu trữ GitHub: \href{https://github.com/PhongNguyenTrung/law-chatbot}{\texttt{https://github.com/\allowbreak PhongNguyenTrung/\allowbreak law-chatbot}}. Hệ thống được đóng gói thành thư viện Python \texttt{src/lawrag} tách biệt với các tệp cấu hình (\texttt{configs/e0\_baseline.yaml} đến \texttt{e9\_context\_integration.yaml}), tệp đóng băng dữ liệu đánh giá (\texttt{configs/eval\_v2.json}), kịch bản dòng lệnh (\texttt{scripts/}), 5 sổ tay thực nghiệm (\texttt{notebooks/}) và bộ 95 bài kiểm thử đơn vị (\texttt{tests/}).
 
-\subsection{Quy trình tái lập kết quả thực nghiệm}
-
-Trên máy có GPU hoặc Google Colab GPU L4, chạy lần lượt các lệnh sau tại thư mục gốc để tái lập toàn bộ thực nghiệm và báo cáo:
+Trên máy có GPU hoặc Google Colab GPU L4, quy trình cài đặt, dựng chỉ mục và tái lập kết quả trên cấu hình đề xuất E8 thực hiện như sau (danh sách lệnh chạy lô đầy đủ cho mọi biến thể E0--E9 được trình bày tại \href{https://github.com/PhongNguyenTrung/law-chatbot/blob/main/README.md}{\texttt{README.md}} trên GitHub):
 
 \begin{lstlisting}[language=bash]
-# 1. Cai dat goi lawrag va kiem tra toan ven tap danh gia (94 unit tests)
-pip install -e ".[rag,dev]"
-pytest -q
+# 1. Sao chep kho ma nguon, cai dat goi lawrag va chay 95 kiem thu don vi
+git clone https://github.com/PhongNguyenTrung/law-chatbot.git && cd law-chatbot
+pip install -e ".[rag,dev]" && pytest -q
 
-# 2. Giai nen Dataset.zip vao data/raw/ va tao cac tap chia co dinh (seed=42)
-python scripts/make_splits.py
-python scripts/eda.py
+# 2. Tao cac tap chia co dinh (seed=42) tu data/raw/ va dung chi muc FAISS + BM25
+python scripts/make_splits.py && python scripts/eda.py
+python scripts/build_index.py --config configs/e8_max_tokens.yaml --batch-size 256
 
-# 3. Xay dung chi muc Baseline (E0) va chi muc phap ly (FAISS + BM25 cho E1..E9)
-python scripts/build_index.py --config configs/e0_baseline.yaml --batch-size 256
-python scripts/build_index.py --config configs/e1_legal_chunk.yaml --batch-size 256
-python scripts/build_index.py --config configs/e3_hybrid.yaml --batch-size 256
+# 3. Danh gia truy hoi, sinh tren dev/covered va kiem thu test (--allow-test)
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode retrieval --split covered
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode e2e --split dev
+python scripts/run_eval.py --config configs/e8_max_tokens.yaml --mode e2e --split test --allow-test
 
-# 4. Danh gia tang truy hoi (E0..E5) tren tap covered (69 cau) va dev (100 cau)
-python scripts/run_batch_eval.py --mode retrieval \
-    --configs configs/e0_baseline.yaml configs/e1_legal_chunk.yaml \
-              configs/e2a_bkai.yaml configs/e3a_bm25_only.yaml \
-              configs/e3_hybrid.yaml configs/e4_rerank.yaml configs/e5_doc_boost.yaml \
-    --splits covered dev
-
-# 5. Danh gia sinh cau tra loi dau-cuoi (E0..E9) tren dev (100) va covered (69)
-python scripts/run_batch_eval.py --mode e2e \
-    --configs configs/e0_baseline.yaml configs/e0b_baseline_clean.yaml \
-              configs/e5b_retrieval_e2e.yaml configs/e6_instruct_llm.yaml \
-              configs/e7_legal_prompt.yaml configs/e8_max_tokens.yaml \
-              configs/e9_context_integration.yaml \
-    --splits dev covered
-
-# 6. Chay mot lan tren tap kiem thu dong bang test (200) va covered_test (6)
-python scripts/run_batch_eval.py --mode e2e \
-    --configs configs/e0_baseline.yaml configs/e0b_baseline_clean.yaml \
-              configs/e8_max_tokens.yaml \
-    --splits test covered_test --allow-test
-
-# 7. Xuat bang LaTeX, bieu do, khoang tin cay va bien dich bao cao PDF
-python scripts/make_tables.py --best-exp-id E8_max_tokens
-python scripts/analyze_results.py
+# 4. Xuat bang LaTeX, bieu do, khoang tin cay bootstrap va bien dich bao cao PDF
+python scripts/make_tables.py --best-exp-id E8_max_tokens && python scripts/analyze_results.py
 cd report && tectonic -X compile main.tex --outdir build
 \end{lstlisting}
 
 \subsection{Hướng dẫn chạy bản trình diễn Gradio}
 
-Bản trình diễn mặc định dùng cấu hình \texttt{configs/e8\_max\_tokens.yaml} và có hai cách chạy:
-
+Ứng dụng trình diễn mặc định nạp cấu hình \texttt{configs/e8\_max\_tokens.yaml} theo hai cách:
 \begin{enumerate}
-    \item Trên Google Colab (\texttt{notebooks/05\_demo\_colab.ipynb}): mở sổ tay từ GitHub trên Colab với GPU T4 hoặc L4 và chạy lần lượt các ô. Sổ tay tìm chỉ mục FAISS và BM25 đã lưu trên Google Drive. Nếu chưa có, nó tải \texttt{Dataset.zip} và dựng chỉ mục. Sau đó sổ tay in câu trả lời cho 5 câu hỏi mẫu và mở giao diện Gradio ngay trong Colab. Đường dẫn công khai \texttt{gradio.live} (\texttt{share=True}) phụ thuộc vào máy chủ của Gradio và có lúc không tạo được. Khi đó giao diện vẫn dùng được trong Colab.
-    \item Bằng dòng lệnh:
-\begin{lstlisting}[language=bash]
-# Che do day du RAG + Qwen2.5-3B-Instruct (tren GPU, kem link chia se cong khai)
-python app/gradio_app.py --config configs/e8_max_tokens.yaml --share
-
-# Che do kiem tra nhanh tang truy hoi tren CPU (khong can nap LLM)
-python app/gradio_app.py --config configs/e3a_bm25_only.yaml --retrieval-only
-\end{lstlisting}
+    \item \textbf{Trên Google Colab:} mở trực tiếp sổ tay \href{https://colab.research.google.com/github/PhongNguyenTrung/law-chatbot/blob/main/notebooks/05_demo_colab.ipynb}{\texttt{notebooks/05\_demo\_colab.ipynb}} với GPU T4 hoặc L4 và chạy tuần tự các ô; sổ tay tự động nạp chỉ mục FAISS + BM25 từ Google Drive (hoặc tải \texttt{Dataset.zip} và dựng mới), in kết quả 5 câu hỏi mẫu và khởi chạy giao diện Gradio.
+    \item \textbf{Qua dòng lệnh:} chạy đầy đủ RAG trên GPU bằng \texttt{python app/gradio\_app.py --config configs/e8\_max\_tokens.yaml --share}, hoặc kiểm tra nhanh tầng truy hồi trên CPU bằng cờ \texttt{--retrieval-only} với \texttt{configs/e3a\_bm25\_only.yaml}.
 \end{enumerate}
 
-Giao diện hiển thị câu trả lời, thời gian phản hồi, danh sách số hiệu văn bản nguồn và nguyên văn từng đoạn ngữ cảnh. Mỗi đoạn có thể đóng hoặc mở, và các từ trùng với câu hỏi được đánh dấu (Hình~\ref{fig:gradio_demo}).
+Giao diện hiển thị câu trả lời, thời gian xử lý, danh sách số hiệu văn bản đối chiếu và nguyên văn từng điều khoản nguồn có đánh dấu từ khoá trùng khớp với câu hỏi (Hình~\ref{fig:gradio_demo}).
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.78\textwidth]{gradio_demo.png}
-    \caption{Giao diện bản trình diễn với cấu hình E8. Ảnh chụp trên GPU T4, trước khi chúng tôi sửa lỗi chọn kiểu dữ liệu: mô hình chạy \texttt{bfloat16} bằng giả lập nên câu trả lời mất 522 giây. Trên GPU L4, E8 mất trung bình 20,3 giây mỗi câu khi chạy 200 câu của tập \texttt{test}.}
+    \includegraphics[width=0.72\textwidth]{gradio_demo.png}
+    \caption{Giao diện bản trình diễn Gradio với cấu hình E8 (ảnh chụp thử nghiệm ban đầu trên GPU T4 trước khi chuyển kiểu dữ liệu về \texttt{float16}; trên GPU L4, E8 phản hồi trung bình 20,3 giây/câu trên tập \texttt{test}).}
     \label{fig:gradio_demo}
 \end{figure}
-
-Bảng~\ref{tab:demo_examples} trích ba câu trả lời của cấu hình E8, cũng là cấu hình mặc định của bản trình diễn. Hai câu đầu có văn bản đích trong kho. Câu thứ ba hỏi một văn bản không có trong kho. Cả ba câu lấy từ \texttt{covered} và \texttt{dev}, không lấy từ \texttt{test}.
-
-\begin{table}[H]
-\centering
-\caption{Câu trả lời của E8 cho ba câu hỏi mẫu (trích phần đầu câu trả lời).}
-\label{tab:demo_examples}
-\small
-\setlength{\tabcolsep}{5pt}
-\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}X}
-\toprule
-\textbf{Trường} & \textbf{Nội dung} \\
-\midrule
-Câu hỏi & \emph{``Bộ luật Lao động 2019 quy định thế nào về số ngày nghỉ hằng năm, cách tính khi chưa đủ 12 tháng, trường hợp thôi việc\dots?''} (\texttt{qid = 681}) \\
-Nguồn & \texttt{45/2019/QH14} \\
-Trả lời & \emph{``Căn cứ theo Điều 113, Chương VII - Quy định về nghỉ hằng năm của Bộ Luật Lao động 2019 như sau: - Đối với người lao động làm việc đủ 12 tháng cho một người sử dụng lao động\dots{} + 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường; + 14 ngày làm việc đối với người lao động chưa thành niên\dots''} \\
-\midrule
-Câu hỏi & \emph{``Những tiêu chuẩn phẩm chất chung nào được quy định đối với công chức thuộc chuyên ngành Ngân hàng?''} (\texttt{qid = 1709}) \\
-Nguồn & \texttt{14/2022/TT-NHNN}, \texttt{12/2019/TT-NHNN}, \texttt{276/1997/QĐ-NH9} \\
-Trả lời & \emph{``Căn cứ theo Điều 3 Thông tư số 14/2022/TT-NHNN quy định về tiêu chuẩn chung về phẩm chất như sau: - Có bản lĩnh chính trị vững vàng, kiên định với chủ nghĩa Mác - Lênin, tư tưởng Hồ Chí Minh; - Nắm vững chủ trương, đường lối, quy định của Đảng\dots''} \\
-\midrule
-Câu hỏi & \emph{``Xin cung cấp nội dung\dots{} Công điện số 19/CĐ-TTg ngày 24/02/2025 về tăng cường thực hiện các giải pháp giảm lãi suất\dots''} (\texttt{qid = 464}) \\
-Nguồn & \texttt{24/KH-UBND}, \texttt{06/CĐ-TTg}, \texttt{431/CĐ-TTg}, \texttt{1111/CTPH-BLĐTBXH-\dots} (không có văn bản đích) \\
-Trả lời & \emph{``Dựa trên ngữ cảnh tham khảo, câu hỏi về nội dung cụ thể của Công điện số 19/CĐ-TTg\dots{} không thể tìm thấy trong tài liệu tham khảo hiện có\dots''} \\
-\bottomrule
-\end{tabularx}
-\end{table}
-

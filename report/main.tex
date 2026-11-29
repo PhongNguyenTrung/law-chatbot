@@ -1,5 +1,5 @@
 % !TEX program = xelatex
-% Biên dịch: tectonic report/main.tex   (hoặc Overleaf, compiler = XeLaTeX)
+% Biên dịch: tectonic -X compile main.tex --outdir build   (hoặc Overleaf, compiler = XeLaTeX)
 \documentclass[12pt,a4paper]{article}
 
 % ---------- Ngôn ngữ & font ----------
@@ -11,6 +11,7 @@
   ItalicFont = *-italic,
   BoldItalicFont = *-bolditalic]
 \usepackage[vietnamese]{babel}
+\addto\captionsvietnamese{\renewcommand{\refname}{Tài liệu tham khảo}}
 
 % ---------- Bố cục ----------
 \usepackage[margin=2.5cm]{geometry}
@@ -18,6 +19,7 @@
 \onehalfspacing
 \tolerance=1000 \setlength{\emergencystretch}{3em} % cho phép giãn dòng có tên hàm dài trong \texttt
 \usepackage{titlesec}
+\usepackage[nottoc]{tocbibind}
 \usepackage{fancyhdr}
 
 % ---------- Toán, bảng, hình ----------
@@ -37,17 +39,58 @@
 
 \newcommand{\sysname}{LawRAG}
 
-\title{\textbf{Bài tập lớn Retrieval-Augmented Generation}\\[4pt]
-       \large Xây dựng hệ thống hỏi đáp pháp luật tiếng Việt}
-\author{Nguyễn Trung Phong\\ MSSV: 2570047}
-\date{Tháng 11 năm 2026}
-
 \begin{document}
-\maketitle
-\begin{abstract}
-\input{sections/00_tom_tat}
-\end{abstract}
-\tableofcontents
+
+% ============================================================
+% TRANG BÌA (theo mẫu báo cáo ĐHBK TP.HCM)
+% ============================================================
+\pagenumbering{gobble}
+\begin{titlepage}
+\singlespacing
+\begin{center}
+  \vspace*{-8mm}
+  {\fontsize{11pt}{13.5pt}\selectfont\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\[3pt]
+  {\fontsize{12.5pt}{15pt}\selectfont\bfseries TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\[3pt]
+  {\fontsize{11pt}{13.5pt}\selectfont\bfseries KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}\\[18pt]
+
+  \vfill
+  \includegraphics[width=3.6cm]{hcmut_logo.png}\\[18pt]
+  \vfill
+
+  \begin{tabular}{>{\centering\arraybackslash}p{0.86\linewidth}}
+    \toprule
+    \addlinespace[4pt]
+    {\fontsize{13pt}{16pt}\selectfont\bfseries BÁO CÁO BÀI TẬP LỚN} \\
+    \addlinespace[4pt]
+    \midrule
+    \addlinespace[10pt]
+    {\fontsize{17pt}{22pt}\selectfont\bfseries XÂY DỰNG HỆ THỐNG HỎI ĐÁP} \\[5pt]
+    {\fontsize{17pt}{22pt}\selectfont\bfseries PHÁP LUẬT TIẾNG VIỆT} \\
+    \addlinespace[10pt]
+    \bottomrule
+  \end{tabular}
+
+  \vfill
+
+  {\fontsize{11pt}{15pt}\selectfont
+  \begin{tabular}{rl}
+    \textbf{Giảng viên hướng dẫn:} & \textbf{GS.\,TS. Quản Thành Thơ} \\[6pt]
+    \textbf{Học viên thực hiện:}   & Nguyễn Trung Phong \\[2pt]
+    \textbf{MSSV:}                 & 2570047 \\
+  \end{tabular}}
+
+  \vfill
+
+  {\fontsize{9.5pt}{11.5pt}\selectfont\bfseries THÀNH PHỐ HỒ CHÍ MINH, THÁNG 11/2026}
+  \vspace*{-5mm}
+\end{center}
+\end{titlepage}
+
+\newpage
+\pagenumbering{arabic}
+
+{\singlespacing
+\tableofcontents}
 \newpage
 
 \input{sections/01_gioi_thieu}

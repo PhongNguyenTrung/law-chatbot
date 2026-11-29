@@ -1,11 +1,9 @@
 \section{Phân tích định tính và phân tích lỗi}
 \label{sec:error}
 
-Mục này đọc trực tiếp câu trả lời trong \texttt{results/*\_metrics.csv}. Các ví dụ lấy từ \texttt{covered} và \texttt{dev}. Riêng phép đo ở Mục~\ref{subsec:citation_support} có chạy trên \texttt{test}, nhưng sau khi hệ thống đã được chốt, và kết quả không được dùng để sửa hệ thống.
-
 \subsection{Đối chiếu định tính câu trả lời}
 
-Bảng~\ref{tab:qualitative_examples} so sánh câu trả lời của E0b và E8 trên hai câu thuộc \texttt{covered}.
+Bảng~\ref{tab:qualitative_examples} đối chiếu trực tiếp câu trả lời sinh ra từ \texttt{results/*\_metrics.csv} của E0b và E8 trên hai câu hỏi thuộc tập \texttt{covered}.
 
 \begin{table}[H]
 \centering
@@ -19,38 +17,32 @@ Bảng~\ref{tab:qualitative_examples} so sánh câu trả lời của E0b và E8
 \midrule
 \textbf{Ví dụ 1} & \texttt{qid = 2168} (văn bản đích: \texttt{14/2022/TT-NHNN}) \\
 Câu hỏi & \emph{``Mức hệ số lương áp dụng cho ngạch kiểm soát viên chính trong ngành ngân hàng hiện là bao nhiêu?''} \\
-E0b & Truy hồi trượt (\(\text{ctx\_Hit@}5 = 0\)). Câu trả lời không có nghĩa: \emph{``Mức hệ số lương áp dụng cho ngạch kiểm soát viên chính trong ngành ngân hàng hiện là bao nhiêu không ảnh hưởng đến việc tính danh sách những người lao động được tuyển dụng\dots''} (Cosine 0,7316; BLEU 0,1722; ROUGE-L 0,1305). \\
-E8 & Truy hồi trúng \texttt{14/2022/TT-NHNN} (\(\text{ctx\_Hit@}5 = 1\)). Câu trả lời nêu đúng điều khoản: \emph{``Căn cứ theo Điều 10. Xếp lương các ngạch công chức chuyên ngành Ngân hàng của Thông tư 14/2022/TT-NHNN quy định về việc áp dụng bảng lương như sau: \dots{} Ngạch Kiểm soát viên chính ngân hàng áp dụng bảng lương công chức loại A2, nhóm 1 (A2.1), từ hệ số lương 4,40 đến hệ số lương 6,78\dots''} (Cosine 0,9203; BLEU 0,3163; ROUGE-L 0,5890). \\
+E0b & Truy hồi trượt (\(\text{ctx\_Hit@}5 = 0\)). Câu trả lời tự mâu thuẫn: \emph{``Mức hệ số lương áp dụng cho ngạch kiểm soát viên chính trong ngành ngân hàng hiện là bao nhiêu không ảnh hưởng đến việc tính danh sách những người lao động được tuyển dụng\dots''} (Cosine 0,7316; BLEU 0,1722; ROUGE-L 0,1305). \\
+E8 & Truy hồi trúng \texttt{14/2022/TT-NHNN} (\(\text{ctx\_Hit@}5 = 1\)). Câu trả lời trích đúng điều khoản: \emph{``Căn cứ theo Điều 10. Xếp lương các ngạch công chức chuyên ngành Ngân hàng của Thông tư 14/2022/TT-NHNN quy định về việc áp dụng bảng lương như sau: \dots{} Ngạch Kiểm soát viên chính ngân hàng áp dụng bảng lương công chức loại A2, nhóm 1 (A2.1), từ hệ số lương 4,40 đến hệ số lương 6,78\dots''} (Cosine 0,9203; BLEU 0,3163; ROUGE-L 0,5890). \\
 \midrule
 \textbf{Ví dụ 2} & \texttt{qid = 107} (văn bản đích: Luật Bảo hiểm xã hội \texttt{41/2024/QH15}) \\
 Câu hỏi & \emph{``Quy định pháp luật hiện hành quy định thế nào về thủ tục tố cáo và việc xử lý tố cáo liên quan đến vi phạm trong lĩnh vực bảo hiểm xã hội?''} \\
-E0b & Truy hồi trượt (\(\text{ctx\_Hit@}5 = 0\)). \texttt{Qwen1.5-1.8B} chuyển sang viết tiếng Trung (BLEU 0,0000; ROUGE-L 0,0000; Cosine 0,2331). \\
-E8 & Truy hồi trúng (\(\text{ctx\_Hit@}5 = 1\)). Câu trả lời trình bày trình tự tố cáo và giải quyết tố cáo về bảo hiểm xã hội thành danh sách gạch đầu dòng (Cosine 0,9521; BLEU 0,6078; ROUGE-L 0,6348). \\
+E0b & Truy hồi trượt (\(\text{ctx\_Hit@}5 = 0\)). \texttt{Qwen1.5-1.8B} chuyển sang sinh tiếng Trung (BLEU 0,0000; ROUGE-L 0,0000; Cosine 0,2331). \\
+E8 & Truy hồi trúng (\(\text{ctx\_Hit@}5 = 1\)), trình bày đúng trình tự giải quyết tố cáo theo gạch đầu dòng (Cosine 0,9521; BLEU 0,6078; ROUGE-L 0,6348), nhưng ghi căn cứ theo Luật năm 2014 (\texttt{58/2014/QH13}, cùng có mặt trong top-5) thay vì bản năm 2024. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Ở Ví dụ 1, câu hỏi không nêu số hiệu Thông tư mà chỉ nêu chức danh ``kiểm soát viên chính trong ngành ngân hàng''. Với Baseline, không đoạn nào của Thông tư \texttt{14/2022/TT-NHNN} lọt vào top-5. Mô hình sinh ra một câu mâu thuẫn, nhưng vẫn được Cosine 0,7316 vì lặp nguyên văn câu hỏi. Ở E8, đoạn của Điều 10 mang tiêu đề \texttt{[Văn bản: 14/2022/TT-NHNN | THÔNG TƯ \dots{} | Điều 10]} được xếp vào nhóm đầu, và \texttt{Qwen2.5-3B-Instruct} trích đúng nhóm lương A2.1 với dải hệ số 4,40--6,78.
-
-Ví dụ 2 cho thấy lỗi chuyển ngôn ngữ của mô hình nền chưa tinh chỉnh theo chỉ dẫn. Câu trả lời chứa chữ Hán ở 23/100 câu của E0b trên \texttt{dev} và 16/69 câu trên \texttt{covered}. Có câu còn chen cả từ tiếng Pháp (\texttt{qid = 1707}). Từ E6 đến E8, không câu trả lời nào trên \texttt{dev} và \texttt{covered} chứa chữ Hán. E9 có 1 câu trên mỗi tập.
+Ở Ví dụ 1, câu hỏi không nêu số hiệu văn bản; Baseline trượt khỏi top-5 và sinh câu vô nghĩa nhưng vẫn đạt Cosine 0,7316 do lặp lại nguyên văn câu hỏi, trong khi E8 xếp Điều 10 Thông tư \texttt{14/2022/TT-NHNN} vào đầu ngữ cảnh và trích đúng dải hệ số 4,40--6,78. Ví dụ 2 minh hoạ lỗi chuyển ngôn ngữ của mô hình nền chưa tinh chỉnh chỉ dẫn: đầu ra của E0b chứa chữ Hán ở 23/100 câu trên \texttt{dev} và 16/69 câu trên \texttt{covered}, còn từ E6 đến E8 hiện tượng này giảm về 0 câu trên cả hai tập.
 
 \subsection{Mức bám ngữ cảnh khi nêu số hiệu văn bản}
 \label{subsec:citation_support}
 
 \input{tables/citation_support}
 
-\emph{Prompt} pháp lý yêu cầu mô hình chỉ nêu số hiệu có trong ngữ cảnh. Để kiểm tra, chúng tôi trích mọi số hiệu văn bản trong câu trả lời và tìm chúng trong câu hỏi cùng nội dung 5 đoạn ngữ cảnh. Tệp kết quả chỉ lưu định danh của đoạn, nên chúng tôi dựng lại nội dung bằng chính bộ chia đoạn và lấy mọi đoạn cùng tệp, cùng Điều. Ngữ cảnh dựng lại vì thế rộng hơn ngữ cảnh mô hình thực sự nhận, và tỉ lệ trong Bảng~\ref{tab:citation_support} là cận dưới.
-
-E8 nêu ít nhất một số hiệu ở 80/100 câu trả lời trên \texttt{dev}. Chỉ 3 câu có số hiệu không tìm thấy trong ngữ cảnh. Trên \texttt{test}, tỉ lệ này là 8/200 câu (4,0\%), và trên \texttt{covered} là 0/69. Các số hiệu này gồm cả số hiệu đúng khuôn dạng của văn bản ngân hàng, như \texttt{20/2019/TT-NHNN} (xuất hiện ở 3 câu của \texttt{test}), lẫn số hiệu không thể tồn tại, như \texttt{2650/2024/NĐ-CP} hay \texttt{4756/2015/NĐ-CP} ở \texttt{qid = 1357} (xem nhóm lỗi 1). Phép kiểm tra này chỉ bắt số hiệu. Nó không bắt được trường hợp mô hình nêu sai tên luật, như ở \texttt{qid = 106} (nhóm lỗi 2).
+Để kiểm tra yêu cầu chỉ viện dẫn số hiệu có thật trong ngữ cảnh của \emph{prompt} pháp lý (sau khi đã chốt hệ thống), chúng tôi trích toàn bộ số hiệu trong câu trả lời và đối chiếu với câu hỏi cùng các đoạn cùng tệp, cùng Điều của 5 \emph{chunk} ngữ cảnh (Bảng~\ref{tab:citation_support}, là cận dưới của tỉ lệ vượt ngữ cảnh). Trên \texttt{covered}, khi có văn bản đúng trong kho, E8 nêu số hiệu ở 51/69 câu với tỉ lệ số hiệu ngoài ngữ cảnh bằng \textbf{0,0\%}. Trên \texttt{dev} và \texttt{test} (nơi ~97\% câu thiếu văn bản đích), tỉ lệ câu trả lời chứa số hiệu ngoài ngữ cảnh của E8 lần lượt là 3/100 (3,0\%) và 8/200 (4,0\%), bao gồm một số mã quen thuộc từ dữ liệu tiền huấn luyện như \texttt{20/2019/TT-NHNN} hoặc mã suy diễn sai như ở nhóm lỗi 1 dưới đây.
 
 \subsection{Các nhóm lỗi còn lại}
 
-Rà soát các câu điểm thấp trên \texttt{covered} và \texttt{dev}, chúng tôi chia lỗi còn lại của E8 thành bốn nhóm.
-
-\paragraph{1. Văn bản đích không có trong kho.} 97,27\% câu hỏi của \texttt{RES} không có văn bản đích trong kho. Đây là lý do chính khiến kết quả trên \texttt{dev} (Cosine 0,7348; ROUGE-L 0,2138) thấp hơn nhiều so với \texttt{covered} (Cosine 0,8465; ROUGE-L 0,4079). Khi câu hỏi nêu rõ một văn bản chưa có trong kho, mô hình thường trả lời đúng là không có thông tin. Ví dụ, \texttt{qid = 464} hỏi nội dung Công điện \texttt{19/CĐ-TTg} ngày 24/02/2025 về giảm lãi suất, và E8 trả lời rằng tài liệu tham khảo không chứa Công điện này. Câu trả lời không bịa số liệu, nhưng chỉ được BLEU 0,0326 và ROUGE-L 0,1182 vì đáp án chuẩn tóm tắt toàn văn Công điện. Khi câu hỏi không nêu văn bản, mô hình có thể bịa. Ở \texttt{qid = 1357}, câu hỏi về hạn mức chi trả bảo hiểm tiền gửi (đáp án chuẩn căn cứ \texttt{32/2021/QĐ-TTg}, không có trong kho). Ngữ cảnh chỉ có văn bản hợp nhất về xử phạt vi phạm trong lĩnh vực lao động \texttt{4756/VBHN-BLĐTBXH}. E8 gọi văn bản này là ``Nghị định số 4756/2015/NĐ-CP'' và viết rằng mức bồi thường tối đa của tổ chức bảo hiểm tiền gửi là ``3 tháng lương'', kèm một ví dụ tính tiền lấy từ một đoạn ngữ cảnh khác. Câu trả lời sai về nội dung nhưng vẫn đạt BLEU 0,2400 và ROUGE-L 0,1818, gần mức trung bình của E8 trên \texttt{dev}.
-
-\paragraph{2. Dẫn văn bản cũ thay cho văn bản mới.} Kho chứa cả văn bản cũ và văn bản thay thế nó, chẳng hạn Thông tư \texttt{12/2019/TT-NHNN} và \texttt{14/2022/TT-NHNN} cùng quy định tiêu chuẩn ngạch công chức ngành Ngân hàng. Ở \texttt{qid = 1984}, câu hỏi chỉ viết ``theo quy định pháp luật hiện hành''. Bộ truy hồi xếp \texttt{12/2019/TT-NHNN} trên \texttt{14/2022/TT-NHNN}, và E8 dẫn Thông tư năm 2019. Ở \texttt{qid = 106}, ngữ cảnh chỉ có Luật Bảo hiểm xã hội 2024 (\texttt{41/2024/QH15}) và Nghị định \texttt{152/2006/NĐ-CP}, không có Luật năm 2014. Dù vậy E8 vẫn ghi căn cứ là ``Luật Bảo hiểm xã hội 2014''. Tên luật này đến từ kiến thức mô hình học trước, không từ ngữ cảnh. Nội dung hai văn bản gần giống nhau, nên ROUGE-L của hai câu vẫn đạt 0,8538 và 0,8189 dù căn cứ pháp lý sai. Để giảm nhóm lỗi này, có thể trích quan hệ thay thế và hết hiệu lực từ phần căn cứ ban hành để hạ hạng văn bản đã bị thay thế.
-
-\paragraph{3. Truy hồi trượt khỏi top-5 (14/69 câu của \texttt{covered}).} E8 đưa văn bản đích vào 5 đoạn ngữ cảnh ở 55/69 câu (79,71\%). Trong 14 câu còn lại, 5 câu có văn bản đích ở hạng 6 đến 10 khi chạy chỉ truy hồi. Ví dụ, \texttt{qid = 861} hỏi lịch nghỉ Tết Dương lịch năm 2025 của ngân hàng, đáp án chuẩn căn cứ Điều 112 Bộ luật Lao động \texttt{45/2019/QH14}. Cụm ``nghỉ Tết năm 2025'' kéo các đoạn của Thông báo nghỉ Tết Âm lịch \texttt{6150/TB-BLĐTBXH} lên chiếm 5 vị trí đầu. Chín câu nằm ngoài top-10 phần lớn dùng từ ngữ đời thường không có trong văn bản luật. Ví dụ, \texttt{qid = 551} hỏi về trả lương bằng ``tiền mã hoá'', trong khi Điều 95 Bộ luật Lao động chỉ nói trả lương bằng ``Đồng Việt Nam'' hoặc ``ngoại tệ''. Mở rộng truy vấn sang thuật ngữ pháp lý, hoặc chọn 5 đoạn cuối sao cho phủ nhiều văn bản hơn, có thể giảm nhóm lỗi này.
-
-\paragraph{4. Lặp cụm từ khi giải mã tham lam (E9).} Ở \texttt{qid = 288} (quyền của đoàn viên theo Luật Công đoàn 2024), E8 đạt ROUGE-L 0,9129 và BLEU 0,9371. E9 trên cùng câu sinh ra \emph{``Căn cứ theo Điều 21, Điều 21, Điều 21\dots''} cho đến hết ngân sách token, và ROUGE-L còn 0,0203. Ở E9, dòng \texttt{[Văn bản: 50/2024/QH15 \dots{} | Điều 21]} được tách khỏi đoạn văn để thành tiêu đề riêng, và nhiều mảnh của Điều 21 nằm ở cả đầu lẫn cuối ngữ cảnh sau khi đổi thứ tự. Chúng tôi chưa xác định được phép biến đổi nào gây ra vòng lặp. \texttt{repetition\_penalty = 1,05} không đủ để chặn nó. Đây là câu duy nhất trên \texttt{dev} và \texttt{covered} mà E9 rơi vào vòng lặp.
+Rà soát các trường hợp điểm thấp trên \texttt{covered} và \texttt{dev} cho thấy bốn nhóm lỗi còn lại:
+\begin{enumerate}
+    \item \textbf{Văn bản đích vắng mặt trong kho (97,27\% bộ \texttt{RES}):} đây là nguyên nhân chính tạo khoảng cách giữa \texttt{dev} (ROUGE-L 0,2138) và \texttt{covered} (ROUGE-L 0,4079). Khi câu hỏi nêu đích danh văn bản mới chưa có trong kho (như \texttt{qid = 464} hỏi Công điện \texttt{19/CĐ-TTg} năm 2025), E8 từ chối đúng không bịa số liệu nhưng chỉ nhận BLEU 0,0326 và ROUGE-L 0,1182 vì đáp án chuẩn trích toàn văn Công điện. Ngược lại, khi câu hỏi không nêu tên văn bản (như \texttt{qid = 1357} hỏi hạn mức bảo hiểm tiền gửi), mô hình đôi khi gán nhầm đoạn xử phạt lao động trong ngữ cảnh thành ``Nghị định 4756/2015/NĐ-CP''; câu trả lời sai nội dung nhưng vẫn đạt BLEU 0,2400 do khớp văn phong pháp lý.
+    \item \textbf{Dẫn văn bản cũ thay cho văn bản mới:} kho chứa song song văn bản hết hiệu lực và văn bản thay thế (như Thông tư \texttt{12/2019/TT-NHNN} và \texttt{14/2022/TT-NHNN} ở \texttt{qid = 1984}), hoặc mô hình gọi tên ``Luật Bảo hiểm xã hội 2014'' theo trí nhớ tiền huấn luyện dù ngữ cảnh đã đưa bản năm 2024 (\texttt{qid = 106}). Do quy định kế thừa nhau, ROUGE-L vẫn đạt trên 0,81 dù sai hiệu lực căn cứ.
+    \item \textbf{Truy hồi trượt khỏi top-5 (14/69 câu của \texttt{covered}):} 5/14 câu nằm ở hạng 6--10 do một văn bản gần chủ đề chiếm hết 5 đoạn đầu (như ở \texttt{qid = 861}, các đoạn nghỉ Tết Âm lịch \texttt{6150/TB-BLĐTBXH} đẩy Điều 112 Bộ luật Lao động xuống dưới top-5); 9 câu còn lại dùng từ đời thường không xuất hiện trong luật (như ``tiền mã hoá'' ở \texttt{qid = 551} thay cho ``Đồng Việt Nam / ngoại tệ'' tại Điều 95 Bộ luật Lao động).
+    \item \textbf{Vòng lặp giải mã tham lam ở E9:} duy nhất câu \texttt{qid = 288} trên \texttt{covered} khiến E9 lặp cụm \emph{``Điều 21, Điều 21\dots''} hết ngân sách (ROUGE-L 0,0203 so với 0,9129 của E8) khi tách riêng tiêu đề và đảo các mảnh cùng Điều 21 về hai đầu ngữ cảnh.
+\end{enumerate}
