@@ -23,10 +23,14 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import os
 from pathlib import Path
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 from lawrag.chunking.fixed_size import Chunk
 from lawrag.config import METRIC_EMBEDDING_MODEL, get_paths
+from lawrag.data.res import load_split
 from lawrag.eval.metrics import MetricEmbedder
 from lawrag.eval.runner import evaluate_e2e, evaluate_retrieval, load_experiment_config
 from lawrag.generation.llm import HuggingFaceGenerator
@@ -60,6 +64,14 @@ class _IndexCache:
         self.bm25_idx: BM25Index | None = None
         self.reranker_key: tuple | None = None
         self.reranker: CrossEncoderReranker | None = None
+
+    def offload_gpu(self) -> None:
+        """Release encoder & reranker GPU weights once queries are cached (lazy-reloads if ever needed)."""
+        if self.dense_idx is not None:
+            self.dense_idx._encoder = None
+        if self.reranker is not None:
+            self.reranker._model = None
+        _free_gpu()
 
     def build_retriever(self, cfg: dict, corpus_dir: Path | None) -> tuple[HybridRetriever, dict]:
         ret = cfg["retrieval"]
@@ -151,7 +163,7 @@ def main() -> None:
         corpus_dir = None
 
     idx_cache = _IndexCache(paths.artifacts)
-    metric_embedder = MetricEmbedder(METRIC_EMBEDDING_MODEL) if args.mode == "e2e" else None
+    metric_embedder: MetricEmbedder | None = None
     loaded_llm: HuggingFaceGenerator | None = None
     loaded_llm_key: tuple[str, str] | None = None
     e2e_query_cache: dict[tuple[str, str, int], list[tuple[Chunk, float]]] = {}
@@ -202,7 +214,23 @@ def main() -> None:
                     e2e_query_cache[ck] = retriever.retrieve(q, k)
                 return e2e_query_cache[ck]
 
+            # Pre-populate retrieval cache for all requested splits first, then offload retrieval GPU models
+            # so 100% of GPU VRAM is dedicated to LLM generation (zero allocator pressure even in fp32 / 768 tok).
+            any_retrieved = False
             for sp in args.splits:
+                sp_df = load_split(sp)
+                missing_qs = [str(q) for q in sp_df["question"].tolist() if (ret_sig, str(q), top_k) not in e2e_query_cache]
+                if missing_qs:
+                    print(f"[batch] Pre-retrieving {len(missing_qs)} queries for split '{sp}'...")
+                    for q in missing_qs:
+                        e2e_query_cache[(ret_sig, q, top_k)] = retriever.retrieve(q, top_k)
+                    any_retrieved = True
+            if any_retrieved:
+                idx_cache.offload_gpu()
+
+            for sp in args.splits:
+                if metric_embedder is None:
+                    metric_embedder = MetricEmbedder(METRIC_EMBEDDING_MODEL)
                 summary = evaluate_e2e(
                     exp_id=exp_id,
                     split_name=sp,
@@ -215,6 +243,7 @@ def main() -> None:
                     allow_test=args.allow_test,
                     provenance=provenance,
                 )
+                _free_gpu()
                 print(f"\n=== [{exp_id} | {sp}] ===")
                 print(json.dumps(summary, ensure_ascii=False, indent=2))
 
